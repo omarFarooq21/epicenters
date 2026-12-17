@@ -254,3 +254,9 @@ button.primary:hover{color:black;background:#ffa051}
 @media(max-width:800px){.feedhead h2{font-size:1rem}.viewbuttons button:first-child{display:flex}.intervalmenu{max-height:52dvh}.toast{position:fixed;bottom:14px}.timehead .gold{display:inline}.asof{display:none}}
 @media(max-width:570px){.timehead .gold,.toolbar h1{display:none}.timehead{gap:4px}.history{padding:5px}.ranges button{width:29px;font-size:.75rem}.intervals{margin:0}.chooseinterval{padding:5px;gap:3px}.pages button{width:21px}.toolbar{gap:0}.trigger span{max-width:75px}.filtertrigger{padding:0 4px}.toolbar .viewbuttons button:nth-child(2){display:none}.legend{bottom:0}.toolbar .viewbuttons{gap:1px}.formgrid{gap:9px}.settings article{padding:14px}.formgrid label{font-size:.82rem}.topiclist button{font-size:.82rem}.settings .topiclabel small{display:block;margin-left:0}.timeline .long span:nth-child(3),.timeline .long span:nth-child(5){display:none}.intervalmenu{left:-6px}.freq,.sync span{font-size:.75rem}.sync{gap:4px}.sync span{padding-left:4px}.plot aside{font-size:.74rem}.stats small{font-size:.7rem}.return{font-size:.75rem}}
 @media(max-width:390px){.ranges button:first-child{display:none}.viewbuttons button:first-child{display:flex}.feedhead .pauser svg{display:none}.toolbar .reset{font-size:.75rem}.clock{display:none}.axis span:nth-child(even){display:none}.options{gap:4px}.trigger span{max-width:67px}.formgrid{grid-template-columns:1fr}}
+
+/* Measured, uniform rows keep scrolling stable as the feed window moves. */
+.items{overflow-anchor:none}
+.items .title{height:2.68em}
+.items .itemmeta{height:17px}
+.items .journal{line-height:1.35;height:1.35em}

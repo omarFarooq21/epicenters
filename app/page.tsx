@@ -1,12 +1,13 @@
 'use client'
-import React,{useEffect,useMemo,useRef,useState} from 'react'
+import React,{useCallback,useDeferredValue,useEffect,useMemo,useRef,useState} from 'react'
 import {Bookmark,CalendarDays,ChevronRight,Download,SlidersHorizontal,ArrowDownWideNarrow,BookOpen,ChartNoAxesColumn,Check,ChevronDown,ChevronLeft,CircleHelp,Copy,Globe2,MapPin,Maximize2,Minimize2,Pause,Play,Radio,RefreshCw,Search,SearchX,Tag,X} from 'lucide-react'
-import World,{cluster} from './World'
+import World,{cluster,type City} from './World'
+import Feed,{day} from './Feed'
+import {olderThan} from '../lib/archive'
 import {usePapers} from './usePapers'
-import {type Paper,country,cityKey,norm,region,regions} from '../lib/research'
+import {type Paper,country,cityKey,norm,regions,searchable} from '../lib/research'
 import {HOUR,defaultInterval,duration,clock,axisLabel,topic,windowFor,histogram,empty,BARS as COUNT,type Filters,toCSV} from '../lib/analytics'
-import {pref,save,matches,FilterDialog,HistoryDialog,Intervals} from './Tools'
-const day=(value:number)=>new Date(value).toLocaleDateString('en-GB',{day:'2-digit',month:'short',year:'numeric',timeZone:'UTC'}).toUpperCase()
+import {pref,save,matcher,FilterDialog,HistoryDialog,Intervals} from './Tools'
 const number=(n:number)=>n.toLocaleString('en-US')
 function Clock(){
  const [now,setNow]=useState(0)
@@ -22,21 +23,26 @@ function Choice({value,placeholder,items,choose,icon}:{value:string,placeholder:
    document.addEventListener('pointerdown',away);document.addEventListener('keydown',key)
    return ()=>{document.removeEventListener('pointerdown',away);document.removeEventListener('keydown',key)}
  },[])
- const list=items.filter(x=>norm(x).includes(norm(filter)))
+ const [limit,more]=useState(40)
+ const list=useMemo(()=>{
+   if(!open||!filter)return items
+   const keyword=norm(filter)
+   return items.filter(x=>norm(x).includes(keyword))
+ },[items,filter,open])
  return <div className="choice" ref={target}>
-  <button aria-expanded={open} className={'trigger '+(value?'filtered':'')} onClick={()=>{toggle(!open);setFilter('')}}>{icon}<span>{value||placeholder}</span><ChevronDown size={14}/></button>
-  {open&&<div className="menu">
-   {items.length>10&&<input placeholder="Filter venues" autoFocus aria-label="Filter venues" value={filter} onChange={e=>setFilter(e.target.value)}/>}
-   {['',...list].map(x=><button key={x} className={x===value?'picked':''} onClick={()=>{choose(x);toggle(false)}}><span>{x||placeholder}</span>{x===value&&<Check size={15}/>}</button>)}
-   {!list.length&&<p>No results</p>}
+  <button aria-expanded={open} className={'trigger '+(value?'filtered':'')} onClick={()=>{toggle(!open);setFilter('');more(40)}}>{icon}<span>{value||placeholder}</span><ChevronDown size={14}/></button>
+  {open&&<div className="menu" onScroll={e=>{const el=e.currentTarget;if(el.scrollTop+el.clientHeight>el.scrollHeight-160&&limit<list.length)more(n=>n+40)}}>
+   {items.length>10&&<input placeholder="Filter venues" autoFocus aria-label="Filter venues" value={filter} onChange={e=>{setFilter(e.target.value);more(40)}}/>}
+   {['',...list.slice(0,limit)].map(x=><button key={x} className={x===value?'picked':''} onClick={()=>{choose(x);toggle(false)}}><span>{x||placeholder}</span>{x===value&&<Check size={15}/>}</button>)}
+   {limit<list.length&&<button onClick={()=>more(n=>n+40)}>More venues</button>}{!list.length&&<p>No results</p>}
   </div>}
  </div>
 }
-function Timeline({all,start,end,tick,interval,setTick,position,seek,playing,toggle,live,prev,next,history,speed,setSpeed,anchored}:{
- all:Paper[],start:number,end:number,tick:number,interval:number,setTick:(t:number)=>void,position:number,seek:(v:number)=>void,playing:boolean,toggle:()=>void,live:()=>void,prev?:()=>void,next?:()=>void,history:()=>void,speed:number,setSpeed:(n:number)=>void,anchored:boolean
+function Timeline({preview,all,start,end,tick,interval,setTick,position,seek,playing,toggle,live,prev,next,history,speed,setSpeed,anchored}:{
+ preview?:number[],all:Paper[],start:number,end:number,tick:number,interval:number,setTick:(t:number)=>void,position:number,seek:(v:number)=>void,playing:boolean,toggle:()=>void,live:()=>void,prev?:()=>void,next?:()=>void,history:()=>void,speed:number,setSpeed:(n:number)=>void,anchored:boolean
 }){
  const [hover,setHover]=useState(-1)
- const bars=useMemo(()=>histogram(all,start,tick),[all,start,tick])
+ const bars=useMemo(()=>preview??histogram(all,start,tick),[preview,all,start,tick])
  const peak=Math.max(1,...bars)
  const full=position===COUNT
  const indexAt=(e:React.PointerEvent)=>{
@@ -58,7 +64,7 @@ function Timeline({all,start,end,tick,interval,setTick,position,seek,playing,tog
      <div className="ranges">{([[50000,'1H'],[300000,'6H'],[1200000,'1D'],[0,'All']] as const).map(([v,label])=><button key={label} aria-pressed={interval===v} onClick={()=>setTick(v)}>{label}</button>)}</div>
    </div>
    <div className="timebody">
-    <div className="playgroup"><button className="replayButton" disabled={!all.length} onClick={toggle} aria-label={playing?'Pause replay':'Play activity replay'} title="Replay registrations">{playing?<Pause fill="currentColor"/>:<Play fill="currentColor"/>}</button>
+    <div className="playgroup"><button className="replayButton" disabled={!all.length||!!preview} onClick={toggle} aria-label={playing?'Pause replay':'Play activity replay'} title="Replay registrations">{playing?<Pause fill="currentColor"/>:<Play fill="currentColor"/>}</button>
     <button className="speed" title="Change playback speed" onClick={()=>setSpeed(speed===4?.5:speed*2)}>{speed}×</button></div>
     <div className="plotwrap">
      <div className="plot" role="slider" aria-label="Research replay time" aria-valuenow={position} aria-valuetext={clock(start+position*tick-1,fine)+' UTC'} aria-valuemin={1} aria-valuemax={COUNT} tabIndex={0}
@@ -107,7 +113,7 @@ function Help({close}:{close:()=>void}){
    <p>Each paper appears once, at the first author affiliation we can match to a city. This is an approximate institutional location. The research itself may have taken place elsewhere. Unmatched papers are omitted.</p>
    <h3>What does live mean?</h3>
    <p>While open, the terminal checks <a href="https://www.crossref.org/documentation/retrieve-metadata/rest-api/" target="_blank" rel="noreferrer">Crossref</a> every five minutes by default. Change the refresh rate in the footer. The feed includes journal articles, conference papers and posted content with author affiliations. Times reflect initial DOI registration in UTC. Registration and indexing can lag publication. Open a paper for its publication date.</p>
-   <p>The initial sync requests six hours. History fetches other dates, and All shows all records loaded on this device. Source delays, missing locations, API outages and local storage limits can leave gaps. Topics are estimated with keywords. Bookmarks and presets stay in this browser. Snapshot mode shows saved records when the source is stale or unreachable. A live connection does not imply instant publication coverage.</p>
+   <p>The current six-hour window opens first. A background update checks for new registrations while the tab is visible. History fetches other dates, and All shows all records loaded on this device. Source delays, missing locations, API outages and local storage limits can leave gaps. Topics are estimated with keywords. Bookmarks and presets stay in this browser. Snapshot mode shows saved records when the source is stale or unreachable. A live connection does not imply instant publication coverage.</p>
    <h3>Chart intervals</h3><p>Each bar groups DOI registrations. The interval menu sets the bar width down to one millisecond. Most source records have whole-second resolution, so narrower bars often remain empty. Use the chevrons to jump to neighboring activity.</p><h3>How to explore</h3>
    <p>Click a city to filter its papers. Drag or zoom to separate nearby markers. Rings highlight active cities. White flashes signal new arrivals. Play or scrub the activity bars to replay registrations. Bar heights use a square-root scale to keep quiet periods visible.</p>
    <p className="credits">Locations from <a href="https://openalex.org/" target="_blank" rel="noreferrer">OpenAlex</a>, ROR IDs and adapted <a href="https://www.geonames.org/" target="_blank" rel="noreferrer">GeoNames</a> data (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0</a>). Map from <a href="https://www.naturalearthdata.com/" target="_blank" rel="noreferrer">Natural Earth</a>.</p>
@@ -115,7 +121,7 @@ function Help({close}:{close:()=>void}){
  </dialog>
 }
 export default function Terminal(){
- const {papers,last,mode,busy,pulse,refresh,frequency,setFrequency,stop,progress,notice,setNotice}=usePapers()
+ const {papers,opening,older,expandArchive,last,mode,busy,pulse,refresh,frequency,setFrequency,stop,progress,notice,setNotice}=usePapers()
  const [filters,setFilters]=useState<Filters>(empty),[query,search]=useState('')
  const {area,journal}=filters
  const [editing,edit]=useState(false),[history,openHistory]=useState(false),[reverse,sort]=useState(false)
@@ -135,19 +141,37 @@ export default function Terminal(){
  const [expanded,expand]=useState(false),[labels,toggleLabels]=useState(true),[helps,help]=useState(false)
  const [reset,recenter]=useState(0)
  const [frozen,freeze]=useState<Paper[]|null>(null),[position,jump]=useState(COUNT),[playing,animate]=useState(false)
- const [limit,more]=useState(60)
- const feed=useRef<HTMLDivElement>(null),input=useRef<HTMLInputElement>(null),panel=useRef<HTMLDivElement>(null)
- const source=frozen||papers,newest=source[0]?.time||0,oldest=source.at(-1)?.time||0
+ const input=useRef<HTMLInputElement>(null),panel=useRef<HTMLDivElement>(null)
+ const deferredQuery=useDeferredValue(query)
+ const source=frozen||opening?.rows||papers,newest=source[0]?.time||0,oldest=source.at(-1)?.time||0
  const totalFilters=Object.values(filters).filter(x=>Array.isArray(x)?x.length>0:!!x).length
  const tick=interval||Math.max(1,Math.ceil((newest-oldest+1)/(COUNT-1)))
  const {start,end}=windowFor(anchor||newest,tick)
  const before=start+tick*position
- const windowed=useMemo(()=>source.filter(p=>p.time>=start&&p.time<end),[source,start,end])
+ const preview=opening&&interval===defaultInterval&&!totalFilters&&!deferredQuery&&!frozen&&position===COUNT?opening:null
+ useEffect(()=>{
+   if(older&&(!interval||interval>defaultInterval||anchor||history||filters.onlySaved))expandArchive()
+ },[older,interval,anchor,history,filters.onlySaved,expandArchive])
+ const {windowed,previous,following}=useMemo(()=>{
+   const lo=olderThan(source,end),hi=olderThan(source,start)
+   return {windowed:lo===0&&hi===source.length?source:source.slice(lo,hi),previous:source[hi]?.time||older,following:source[lo-1]?.time}
+ },[source,start,end,older])
  const journals=useMemo(()=>Array.from(new Set(windowed.map(p=>p.journal))).sort((a,b)=>a.localeCompare(b)),[windowed])
- const results=useMemo(()=>windowed.filter(p=>matches(p,filters,query,saved)),[windowed,query,filters,saved])
- const shown=useMemo(()=>results.filter(p=>p.time<before),[results,before])
- const previous=source.find(p=>p.time<start)?.time
- const following=source.findLast((p:Paper)=>p.time>=end)?.time
+ // Warm only the current screen in small idle slices. A search can run before
+ // this finishes and reuses the same weakly-held, normalized text.
+ useEffect(()=>{
+   if(opening||!window.requestIdleCallback||windowed.length>15000)return
+   let i=0,id=0
+   function warm(deadline:IdleDeadline){
+     const until=performance.now()+3
+     while(i<windowed.length&&deadline.timeRemaining()>1&&performance.now()<until)searchable(windowed[i++])
+     if(i<windowed.length)id=requestIdleCallback(warm)
+   }
+   id=requestIdleCallback(warm)
+   return ()=>cancelIdleCallback(id)
+ },[windowed,opening])
+ const results=useMemo(()=>!totalFilters&&!deferredQuery?windowed:windowed.filter(matcher(filters,deferredQuery,saved)),[windowed,deferredQuery,filters,saved,totalFilters])
+ const shown=useMemo(()=>before>=end?results:results.slice(olderThan(results,before)),[results,before,end])
  function page(next:number){clearSelection();freeze(null);animate(false);jump(COUNT);move(next===newest?0:next)}
  function setTick(n:number){clearSelection();latest();intervalChange(n);save('interval',n)}
  function exportData(){
@@ -156,10 +180,14 @@ export default function Terminal(){
    link.download='epicenters-'+new Date().toISOString().slice(0,10)+'.csv';link.click()
    setTimeout(()=>URL.revokeObjectURL(link.href),2000)
  }
- const groups=useMemo(()=>cluster(shown),[shown])
+ const groups=useMemo<City[]>(()=>preview?preview.cities.map(([place,total])=>({place,id:cityKey(place),total,papers:[]})):cluster(shown),[shown,preview])
+ const total=preview?preview.bars.reduce((sum,n)=>sum+n,0):shown.length
  const selected=groups.find(c=>c.id===city)
- const rows=reverse?[...(selected?.papers||shown)].reverse():(selected?.papers||shown)
- const countries=new Set(groups.map(g=>g.place[1])).size
+ const visible=selected?.papers||shown
+ const rows=useMemo(()=>reverse?[...visible].reverse():visible,[visible,reverse])
+ const countries=useMemo(()=>new Set(groups.map(g=>g.place[1])).size,[groups])
+ const selectPaper=useCallback((p:Paper)=>{show(p);highlight('')},[])
+ const feedKey=useMemo(()=>JSON.stringify([city,deferredQuery,filters,interval,anchor,reverse]),[city,deferredQuery,filters,interval,anchor,reverse])
  const highlighted=detail?cityKey(detail.place):hot
  const bright=useMemo(()=>{
    if(position!==COUNT)return new Set(shown.filter(p=>p.time>=before-tick).map(p=>cityKey(p.place)))
@@ -168,18 +196,19 @@ export default function Terminal(){
  const state=position!==COUNT?'replay':frozen?'paused':anchor?'history':mode
  function latest(){move(0);freeze(null);animate(false);jump(COUNT)}
  function pause(){if(frozen)latest();else if(papers.length)freeze(papers)}
- function clearSelection(){pick('');show(null);highlight('');more(60)}
+ function clearSelection(){pick('');show(null);highlight('')}
  function resetAll(){
    search('');setFilters(empty);clearSelection();recenter(x=>x+1);latest()
  }
- function choose(id:string){
-   pick(id===city?'':id);show(null);highlight('');more(60)
+ const choose=useCallback((id:string)=>{
+   pick(old=>id===old?'':id);show(null);highlight('')
    if(id){
      expand(false)
      if(window.innerWidth<=800)setTimeout(()=>panel.current?.scrollIntoView({behavior:'smooth'}),30)
    }
- }
+ },[])
  function seek(n:number){
+   if(opening)return
    if(n===COUNT){jump(COUNT);freeze(null);animate(false);return}
    if(!frozen)freeze(papers)
    clearSelection();animate(false);jump(n)
@@ -208,8 +237,8 @@ export default function Terminal(){
    }
    window.addEventListener('keydown',shortcut);return ()=>window.removeEventListener('keydown',shortcut)
  })
- useEffect(()=>{if(feed.current)feed.current.scrollTop=0},[city,query,filters,interval,anchor,reverse])
- useEffect(()=>{if(city&&!selected)pick('')},[city,selected])
+
+ useEffect(()=>{if(city&&!selected&&!opening)pick('')},[city,selected,opening])
  const refreshText=last?'Last check '+clock(last)+' UTC':mode==='snapshot'?'Saved records':mode==='offline'?'Feed offline':'Connecting'
  return <main className={expanded?'wide':''}>
   <header className="top">
@@ -232,7 +261,7 @@ export default function Terminal(){
        {(query||totalFilters>0)&&<button className="reset" title="Reset filters" onClick={resetAll}>Reset</button>}
       </div>
       <div className="viewbuttons">
-       <button aria-label="Export filtered papers to CSV" title="Export filtered papers to CSV" onClick={exportData} disabled={!rows.length}><Download size={17}/></button>
+       <button aria-label="Export filtered papers to CSV" title="Export filtered papers to CSV" onClick={exportData} disabled={!rows.length||!!opening||(!interval&&!!older)}><Download size={17}/></button>
        <button className={labels?'active':''} aria-label="Toggle city labels" title="Toggle city labels" aria-pressed={labels} onClick={()=>toggleLabels(!labels)}><Tag size={17}/></button>
        <button title={expanded?'Show feed (F)':'Expand map (F)'} aria-label={expanded?'Show feed':'Expand map'} onClick={()=>expand(!expanded)}>{expanded?<Minimize2 size={18}/>:<Maximize2 size={18}/>}</button>
       </div>
@@ -240,13 +269,13 @@ export default function Terminal(){
     <div className="mapbox">
       <World groups={groups} labels={labels} reset={reset} hot={highlighted} selected={city} onChoose={choose} focus={highlighted||city} latest={bright} onHover={setHover}/>
       <div className="stats">
-       <div><small>Papers</small><strong>{number(shown.length)}</strong></div>
+       <div><small>Papers</small><strong>{number(total)}</strong></div>
        <div><small>Epicenters</small><strong>{number(groups.length)}</strong></div>
        <div><small>Countries</small><strong>{number(countries)}</strong></div>
       </div>
       {!shown.length&&<div className="emptyMap">{!newest&&busy?'Loading research…':position!==COUNT?'No registrations yet':'No matching epicenters'}</div>}
     </div>
-    <Timeline all={results} start={start} end={end} tick={tick} interval={interval} setTick={setTick} position={position} seek={seek} playing={playing} toggle={play} live={latest} speed={speed} setSpeed={setSpeed} anchored={!!anchor} history={()=>openHistory(true)}
+    <Timeline preview={preview?.bars} all={results} start={start} end={end} tick={tick} interval={interval} setTick={setTick} position={position} seek={seek} playing={playing} toggle={play} live={latest} speed={speed} setSpeed={setSpeed} anchored={!!anchor} history={()=>openHistory(true)}
       prev={previous?()=>page(previous):undefined} next={following?()=>page(Math.min(newest,following+(COUNT-1)*tick)):undefined}/>
    </section>
    <section className="feed" ref={panel}>
@@ -257,16 +286,9 @@ export default function Terminal(){
      <button aria-label="Reverse feed order" title={reverse?'Oldest first':'Newest first'} aria-pressed={reverse} onClick={()=>sort(!reverse)}><ArrowDownWideNarrow size={17} style={{transform:reverse?'scaleY(-1)':''}}/></button>
      {selected?<button onClick={()=>choose('')} aria-label="Clear selected city"><X size={18}/></button>:<button className="pauser" title={frozen?'Resume live display':'Pause live display'} onClick={pause}>{frozen?<Play size={14} fill="currentColor"/>:<Pause size={14} fill="currentColor"/>}{frozen?'Resume':'Pause'}</button>}</div>
     </div>
-    <div className="items" ref={feed} style={detail?{display:'none'}:{}} onScroll={e=>{const el=e.currentTarget;if(el.scrollTop+el.clientHeight>el.scrollHeight-280&&limit<rows.length)more(n=>n+50)}}>
-     {rows.slice(0,limit).map(p=><button key={p.doi} className={'item '+(hover===cityKey(p.place)?'hovered':'')} onClick={()=>{show(p);highlight('')}} onMouseEnter={()=>highlight(cityKey(p.place))} onMouseLeave={()=>highlight('')} onFocus={()=>highlight(cityKey(p.place))} onBlur={()=>highlight('')}>
-       <div className="itemmeta">{saved.has(p.doi)&&<Bookmark size={13} fill="currentColor"/>}<time dateTime={new Date(p.time).toISOString()} title={'DOI registered '+day(p.time)+' UTC'}>{clock(p.time,tick<1000)}</time><span className="loc"><MapPin size={13}/>{p.place[0]}, {p.place[1]}</span></div>
-       <div className="title">{p.title}</div>
-       <div className="journal">{p.journal}</div>
-     </button>)}
-     {rows.length>limit&&<button className="more" onClick={()=>more(n=>n+50)}>Show more papers</button>}
-     {rows.length===0&&<div className="empty"><SearchX/><h3>{newest?'No matching papers':busy?'Loading research…':'Feed unavailable'}</h3>
-       <button onClick={newest?resetAll:()=>refresh.current()}>{newest?'Clear filters':'Try again'}</button></div>}
-    </div>
+    <Feed rows={rows} resetKey={feedKey} saved={saved} hover={hover} hidden={!!detail} fine={tick<1000} highlight={highlight} select={selectPaper}
+      empty={<div className="empty"><SearchX/><h3>{opening?'Loading research…':newest?'No matching papers':busy?'Loading research…':'Feed unavailable'}</h3>
+       {!opening&&<button onClick={newest?resetAll:()=>refresh.current()}>{newest?'Clear filters':'Try again'}</button>}</div>}/>
     {detail&&<PaperView marked={saved.has(detail.doi)} bookmark={()=>bookmark(detail)} paper={detail} close={()=>{show(null);highlight('')}}/>}
    </section>
   </div>
@@ -278,7 +300,7 @@ export default function Terminal(){
     <div className="keys"><kbd>Space</kbd>{frozen?'Resume':'Pause'}<kbd>F</kbd>{expanded?'Restore':'Expand'}<kbd>?</kbd>Help</div>
   </footer>
   {editing&&<FilterDialog filters={filters} q={query} records={windowed} saved={saved} apply={(f,q)=>{setFilters(f);search(q);clearSelection();edit(false);recenter(x=>x+1)}} close={()=>edit(false)}/>}
-  {history&&<HistoryDialog close={()=>openHistory(false)} load={(a,b)=>{openHistory(false);setTick(0);refresh.current(a,b)}} first={oldest} last={newest} count={source.length} busy={busy}/>}
+  {history&&!older&&!opening&&<HistoryDialog close={()=>openHistory(false)} load={(a,b)=>{openHistory(false);setTick(0);refresh.current(a,b)}} first={oldest} last={newest} count={source.length} busy={busy}/>}
   {helps&&<Help close={()=>help(false)}/>}
  </main>
 }

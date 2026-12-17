@@ -1,154 +1,153 @@
 'use client'
-import {useEffect,useRef,useState} from 'react'
-import {dataUrl,normalize,mergeLists,type Directory,type Paper,type RecordData,cityKey} from '../lib/research'
+import {workerURL} from '../lib/worker-url'
+import {startTransition,useCallback,useEffect,useRef,useState} from 'react'
+import {cityKey,type Paper} from '../lib/research'
 import {HOUR,defaultInterval} from '../lib/analytics'
-export {HOUR}
+import {delayUntilRefresh,reconcile,type Opening,type Progress,type Update,type RequestMessage} from '../lib/archive'
+
 const frequencyKey='epicenters.refreshMs'
 const historyKey='epicenters.sync'
-async function get<T>(url:string,signal:AbortSignal){
- const res=await fetch(url,{signal:AbortSignal.any([signal,AbortSignal.timeout(32000)])})
- if(!res.ok)throw Error('Feed unavailable')
- return res.json() as Promise<T>
+function stored(key:string){
+ try{return localStorage.getItem(key)}catch{return null}
 }
-function database():Promise<IDBDatabase>{
- return new Promise((ok,fail)=>{
-   const open=indexedDB.open('epicenters.archive',1)
-   open.onupgradeneeded=()=>open.result.createObjectStore('papers',{keyPath:'doi'})
-   open.onsuccess=()=>ok(open.result)
-   open.onerror=()=>fail(open.error)
- })
+function save(key:string,value:number){
+ try{localStorage.setItem(key,String(value))}catch{}
 }
-function restore(db:IDBDatabase):Promise<Paper[]>{
- return new Promise((ok,fail)=>{
-  const req=db.transaction('papers').objectStore('papers').getAll()
-  req.onsuccess=()=>ok(req.result)
-  req.onerror=()=>fail(req.error)
- })
-}
-async function remember(db:IDBDatabase,rows:Paper[]){
- return new Promise<void>((ok,fail)=>{
-   const tx=db.transaction('papers','readwrite')
-   tx.oncomplete=()=>ok()
-   tx.onabort=()=>fail(tx.error)
-   for(const p of rows)tx.objectStore('papers').put(p)
- })
-}
-type Data={message:{items:RecordData[],'next-cursor'?:string,'total-results':number}}
-type Progress={scanned:number,total:number,matched:number,history:boolean}
+
 export function usePapers(){
- const [papers,setPapers]=useState<Paper[]>([])
+ const [papers,setPapers]=useState<Paper[]>([]),[opening,setOpening]=useState<Opening|null>(null)
  const [mode,setMode]=useState<'syncing'|'live'|'snapshot'|'offline'>('syncing')
- const [last,setLast]=useState(0),[busy,setBusy]=useState(true)
+ const [last,setLast]=useState(0),[busy,setBusy]=useState(true),[older,setOlder]=useState(0)
  const [progress,setProgress]=useState<Progress|null>(null),[notice,setNotice]=useState('')
  const [pulse,setPulse]=useState<Set<string>>(new Set())
  const [frequency,change]=useState(defaultInterval)
  const refresh=useRef<(from?:number,until?:number)=>void>(()=>{})
- const stop=useRef(()=>{}),timer=useRef<ReturnType<typeof setInterval>|undefined>(undefined)
+ const stop=useRef(()=>{}),expand=useRef(()=>{}),reschedule=useRef(()=>{})
+ const rate=useRef(defaultInterval)
+ function setFrequency(value:number){
+   rate.current=value
+   change(value)
+   save(frequencyKey,value)
+   reschedule.current()
+ }
+ const expandArchive=useCallback(()=>expand.current(),[])
  useEffect(()=>{
-   try{const s=localStorage.getItem(frequencyKey);if(s!==null&&[0,60000,300000,900000,1800000,3600000].includes(+s))change(+s)}catch{}
- },[])
- useEffect(()=>{
-   clearInterval(timer.current)
-   if(frequency)timer.current=setInterval(()=>refresh.current(),frequency)
-   return ()=>clearInterval(timer.current)
- },[frequency])
- function setFrequency(value:number){change(value);try{localStorage.setItem(frequencyKey,String(value))}catch{}}
- useEffect(()=>{
-   let active=true,db:IDBDatabase|undefined,directory:Directory|undefined,collection:Paper[]=[],working=false
-   let request=new AbortController(),clear:ReturnType<typeof setTimeout>,lastSync=0
-   function update(rows:Paper[]){
+   const pref=stored(frequencyKey)
+   if(pref!==null&&[0,60000,300000,900000,1800000,3600000].includes(+pref))change(rate.current=+pref)
+   const prior=Number(stored(historyKey))||0
+   let active=true,ready=false,working=false,expanding=false,archiveEdge=0,lastSync=0,lastAttempt=0
+   let collection:Paper[]=[],worker:Worker
+   const index=new Map<string,Paper>()
+   const request=new AbortController()
+   let timer:ReturnType<typeof setTimeout>,clear:ReturnType<typeof setTimeout>
+   const send=(job:RequestMessage)=>worker.postMessage(job)
+   function setStatus(failed=false){
+     const latest=collection[0]?.time
+     setMode(!latest?'offline':!failed&&lastSync&&Date.now()-latest<=6*HOUR?'live':'snapshot')
+   }
+   function schedule(){
+     clearTimeout(timer)
+     if(!ready||working||document.hidden)return
+     const delay=delayUntilRefresh(Date.now(),Math.max(lastSync,lastAttempt),rate.current)
+     if(delay!==null)timer=setTimeout(()=>{if(!document.hidden)refresh.current()},delay)
+   }
+   reschedule.current=schedule
+   refresh.current=(from,until)=>{
+     if(!ready||working)return
+     working=true
+     clearTimeout(timer)
+     setBusy(true);setNotice('');setProgress(null)
+     if(from===undefined)lastAttempt=Date.now()
+     send({type:'load',from,until})
+   }
+   expand.current=()=>{
+     if(archiveEdge&&!expanding){
+       expanding=true
+       send({type:'expand'})
+     }
+   }
+   stop.current=()=>send({type:'stop'})
+   if(!prior)fetch('./opening.json',{signal:request.signal}).then(r=>r.json() as Promise<Opening>).then(view=>{
+     if(active&&!ready&&view.rows?.length)setOpening(view)
+   }).catch(()=>{})
+   function handle({data}:MessageEvent<Update>){
      if(!active)return
-     collection=mergeLists(collection,rows)
-     setPapers(collection)
-   }
-   function localOnly(){setNotice('Device storage unavailable. New papers will stay in this tab only.')}
-   async function load(from?:number,until?:number){
-    if(working||!active)return
-    request=new AbortController();const signal=request.signal
-    stop.current=()=>request.abort()
-    working=true;setBusy(true);setNotice('');setProgress(null)
-    const history=from!==undefined,now=Date.now(),end=until??now
-    const start=from??(lastSync?Math.min(lastSync,collection[0]?.time||lastSync)-HOUR:now-6*HOUR)
-    const known=new Set(collection.map(p=>p.doi.toLowerCase()))
-    const cities=new Set<string>()
-    let count=0,matches=0,cursor='*',prior='',failed=false
-    try{
-     if(!directory)directory=await get<Directory>('./places.json',signal)
-     do{
-      const params=new URLSearchParams({from:String(start),until:String(end),cursor})
-      let data:Data
-      try{
-       if(document.querySelector('meta[name=epicenters-static]'))data=await get<Data>(dataUrl(start,end,cursor),signal)
-       else data=await get<Data>('./api/papers?'+params,signal)
-      }catch{
-       if(signal.aborted)throw Error()
-       data=await get<Data>(dataUrl(start,end,cursor),signal)
-      }
-      const raw=data?.message?.items
-      if(!Array.isArray(raw))throw Error()
-      if(!raw.length)break
-      const signature=raw[0]?.DOI+'|'+raw.at(-1)?.DOI+'|'+raw.length
-      if(signature===prior)throw Error('Repeated page')
-      prior=signature
-      const rows:Paper[]=[]
-      for(const entry of raw){
-       try{
-         const p=normalize(entry,directory)
-         if(!p||p.time<start||p.time>end)continue
-         rows.push(p)
-         if(!history&&lastSync&&!known.has(p.doi.toLowerCase()))cities.add(cityKey(p.place))
-       }catch{}
-      }
-      count+=raw.length;matches+=rows.length
-      if(!active||signal.aborted)throw Error()
-      update(rows)
-      if(cities.size){
-       setPulse(new Set(cities));clearTimeout(clear);clear=setTimeout(()=>setPulse(new Set()),14000)
-      }
-      setProgress({scanned:count,total:data.message['total-results'],matched:matches,history})
-      if(db)try{await remember(db,rows)}catch{db=undefined;localOnly()}
-      cursor=data.message['next-cursor']||''
-      if(!history)setMode(collection[0]&&now-collection[0].time<=6*HOUR?'live':'snapshot')
-      if(raw.length<1000||count>=data.message['total-results']||!cursor)break
-      await new Promise(resolve=>setTimeout(resolve,650))
-     }while(active&&!signal.aborted)
-     if(!active||signal.aborted)throw Error()
-     if(!history){
-      setLast(Date.now());lastSync=now
-      setMode(collection[0]&&now-collection[0].time<=6*HOUR?'live':'snapshot')
-      if(db)try{localStorage.setItem(historyKey,String(lastSync))}catch{}
-     }else setNotice(matches.toLocaleString('en-US')+' mapped records retrieved for the requested period.')
-    }catch{
-     if(active){
-      failed=true
-      if(!history)setMode(collection.length?'snapshot':'offline')
-      setNotice(signal.aborted?'Loading stopped. Retrieved records were kept.':'Could not finish the Crossref update. Showing available records.')
+     switch(data.type){
+       case 'ready':{
+         ready=true
+         collection=data.rows
+         for(const p of collection)index.set(p.doi.toLowerCase(),p)
+         setOlder(archiveEdge=data.older)
+         setOpening(null);setPapers(collection)
+         setLast(lastSync=data.last);setBusy(false)
+         setStatus()
+         if(!collection.length&&rate.current&&!document.hidden)refresh.current()
+         else schedule()
+         break
+       }
+       case 'past':{
+         const added=data.rows.filter(p=>!index.has(p.doi.toLowerCase()))
+         collection=reconcile(collection,added,index)
+         archiveEdge=0
+         startTransition(()=>{setPapers(collection);setOlder(0)})
+         break
+       }
+       case 'page':{
+         if(lastSync&&!data.progress.history){
+           const cities=new Set(data.rows.filter(p=>!index.has(p.doi.toLowerCase())).map(p=>cityKey(p.place)))
+           if(cities.size){
+             setPulse(cities);clearTimeout(clear);clear=setTimeout(()=>setPulse(new Set()),14000)
+           }
+         }
+         collection=reconcile(collection,data.rows,index)
+         startTransition(()=>setPapers(collection))
+         setProgress(data.progress)
+         break
+       }
+       case 'warning':setNotice(data.notice);break
+       case 'done':
+         working=false
+         setBusy(false);setProgress(null)
+         if(data.notice)setNotice(data.notice)
+         if(!data.history){
+           setLast(lastSync=data.last)
+           if(lastSync)save(historyKey,lastSync)
+           if(data.failed)lastAttempt=Date.now()
+           setStatus(data.failed)
+         }
+         schedule()
      }
-    }finally{
-     working=false
-     if(active){setBusy(false);if(!failed)setProgress(null)}
-    }
    }
-   async function start(){
-    const snapshot=get<Paper[]>('./snapshot.json',request.signal).catch(()=>[])
-    try{
-     db=await database()
-     const old=await restore(db)
-     if(old.length){
-       update(old)
-       lastSync=Number(localStorage.getItem(historyKey))||0
-       if(lastSync)setLast(lastSync)
+   async function fallback(){
+     if(!active)return
+     ready=true
+     clearTimeout(timer)
+     worker?.terminate()
+     refresh.current=()=>window.location.reload()
+     reschedule.current=()=>{}
+     if(!collection.length){
+       try{collection=await fetch('./snapshot.json',{signal:request.signal}).then(r=>r.json())}catch{}
      }
-    }catch{localOnly()}
-    update(await snapshot)
-    if(!active)return
-    refresh.current=load
-    void load()
+     if(!active)return
+     setPapers(collection);setOpening(null);setBusy(false);setStatus(true)
+     setNotice('Background sync unavailable. Refresh to retry.')
    }
-   void start()
-   const online=()=>{if(!document.hidden)refresh.current()}
+   try{
+     worker=new Worker(workerURL)
+     worker.onmessage=handle
+     worker.onerror=e=>{console.warn('Feed worker unavailable',e.message);void fallback()}
+     send({type:'init',root:new URL('./',document.baseURI).href,staticSite:!!document.querySelector('meta[name=epicenters-static]'),last:prior})
+   }catch(e){console.warn('Unable to start feed worker',e);void fallback()}
+   const online=()=>{lastAttempt=0;reschedule.current()}
+   const visibility=()=>reschedule.current()
    window.addEventListener('online',online)
-   return ()=>{active=false;request.abort();clearTimeout(clear);db?.close();window.removeEventListener('online',online)}
+   document.addEventListener('visibilitychange',visibility)
+   return ()=>{
+     active=false;request.abort();worker?.terminate()
+     clearTimeout(clear);clearTimeout(timer)
+     window.removeEventListener('online',online)
+     document.removeEventListener('visibilitychange',visibility)
+   }
  },[])
- return {papers,last,mode,busy,pulse,refresh,frequency,setFrequency,stop,progress,notice,setNotice}
+ return {papers,opening,older,expandArchive,last,mode,busy,pulse,refresh,frequency,setFrequency,stop,progress,notice,setNotice}
 }

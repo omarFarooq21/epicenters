@@ -1,22 +1,29 @@
 'use client'
-import React,{useEffect,useRef,useState} from 'react'
+import React,{memo,useDeferredValue,useMemo,useEffect,useRef,useState} from 'react'
 import {Bookmark,CalendarDays,ChevronDown,Check,SlidersHorizontal,Star,Trash2,X} from 'lucide-react'
-import {country,norm,region,type Paper,regions} from '../lib/research'
+import {searchPredicate,country,norm,region,type Paper,regions} from '../lib/research'
 import {HOUR,duration,intervalSets,topic,topics,empty,type Filters} from '../lib/analytics'
 export function pref<T>(key:string,fallback:T):T{
  if(typeof window==='undefined')return fallback
  try{return JSON.parse(localStorage.getItem('epicenters.'+key)??'null')??fallback}catch{return fallback}
 }
 export function save(key:string,value:unknown){try{localStorage.setItem('epicenters.'+key,JSON.stringify(value))}catch{}}
-export function matches(p:Paper,f:Filters,q:string,saved:Set<string>){
+export function matcher(f:Filters,q:string,saved:Set<string>){
+ const test=searchPredicate(q,f.exclude)
+ const institution=norm(f.institution),author=norm(f.author),publisher=norm(f.publisher)
+ return (p:Paper)=>{
+
  if(f.area&&region(p.place)!==f.area||f.country&&country(p.place[1])!==f.country||f.city&&p.place[0]!==f.city||f.journal&&p.journal!==f.journal||f.kind&&(p.kind||'Journal article')!==f.kind||f.match&&p.match!==f.match||f.onlySaved&&!saved.has(p.doi))return false
  if(f.from&&(!p.published||p.published<f.from)||f.to&&(!p.published||p.published>f.to))return false
  if(f.topics.length&&!f.topics.includes(topic(p)))return false
- if(f.institution&&!norm(p.affiliation).includes(norm(f.institution))||f.author&&!norm(p.authors||p.author).includes(norm(f.author))||f.publisher&&!norm(p.publisher||'').includes(norm(f.publisher)))return false
- if(!q&&!f.exclude)return true
- const text=norm([p.title,p.doi,p.journal,p.author,p.authors,p.affiliation,p.publisher,p.place[0],p.place[1],country(p.place[1])].join(' '))
- return norm(q).split(' ').every(w=>text.includes(w))&&!f.exclude.split(',').map(norm).some(w=>w&&text.includes(w))
+ if(institution&&!norm(p.affiliation).includes(institution)||author&&!norm(p.authors||p.author).includes(author)||publisher&&!norm(p.publisher||'').includes(publisher))return false
+ return test(p)
+ }
 }
+const Options=memo(function Options({options,value}:{options:string[],value:string}){
+ const all=value&&!options.includes(value)?options.concat(value):options
+ return <><option value="">All</option>{all.map(s=><option key={s}>{s}</option>)}</>
+})
 function Popup({close,children}:{close:()=>void,children:React.ReactNode}){
  const ref=useRef<HTMLDialogElement>(null)
  useEffect(()=>{ref.current?.showModal()},[])
@@ -36,10 +43,15 @@ export function FilterDialog({filters,q,records,apply,close,saved}:{filters:Filt
  }
  function input(k:keyof Filters,label:string,options?:string[],type='text'){
   const value=String(f[k])
-  return <label key={k}>{label}{options?<select value={value} onChange={e=>change(k,e.target.value)}><option value="">All</option>{[...new Set([...options,value])].filter(Boolean).map(s=><option key={s}>{s}</option>)}</select>:<input type={type} value={value} onChange={e=>change(k,e.target.value)}/>}</label>
+  return <label key={k}>{label}{options?<select value={value} onChange={e=>change(k,e.target.value)}><Options options={options} value={value}/></select>:<input type={type} value={value} onChange={e=>change(k,e.target.value)}/>}</label>
  }
- const data=records.filter(p=>!f.area||region(p.place)===f.area)
- const count=records.filter(p=>matches(p,f,query,saved)).length
+ const data=useMemo(()=>f.area?records.filter(p=>region(p.place)===f.area):records,[records,f.area])
+ const countries=useMemo(()=>choices(p=>country(p.place[1]),data),[data])
+ const cities=useMemo(()=>choices(p=>p.place[0],f.country?data.filter(p=>country(p.place[1])===f.country):data),[data,f.country])
+ const journals=useMemo(()=>choices(p=>p.journal),[records])
+ const matches=useMemo(()=>choices(p=>p.match),[records])
+ const deferred=useDeferredValue(f),keywords=useDeferredValue(query)
+ const count=useMemo(()=>records.filter(matcher(deferred,keywords,saved)).length,[records,deferred,keywords,saved])
  const bad=!!(f.from&&f.to&&f.from>f.to)
  return <Popup close={close}><header><SlidersHorizontal size={19}/>Research filters<button aria-label="Close filters" onClick={close}><X size={20}/></button></header>
    {views.length>0&&<div className="viewlist">{views.map(v=><span key={v.name}><button onClick={()=>{set(v.filters);edit(v.q);rename(v.name)}}>{v.name}</button><button aria-label={'Remove '+v.name} onClick={()=>update(views.filter(s=>s!==v))}><X size={13}/></button></span>)}</div>}
@@ -48,13 +60,13 @@ export function FilterDialog({filters,q,records,apply,close,saved}:{filters:Filt
    <div className="formgrid">
     <label>Keywords<input value={query} onChange={e=>edit(e.target.value)}/></label>
     {input('exclude','Exclude phrases (comma separated)')}
-    {input('area','Region',regions)}{input('country','Country',choices(p=>country(p.place[1]),data))}
-    {input('city','City',choices(p=>p.place[0],data.filter(p=>!f.country||country(p.place[1])===f.country)))}
+    {input('area','Region',regions)}{input('country','Country',countries)}
+    {input('city','City',cities)}
     {input('institution','Institution contains')}
     {input('author','Author contains')}{input('kind','Publication type',['Journal article','Conference paper','Posted content'])}
-    {input('journal','Journal or venue',choices(p=>p.journal))}{input('publisher','Publisher contains')}
+    {input('journal','Journal or venue',journals)}{input('publisher','Publisher contains')}
     {input('from','Published from',undefined,'date')}{input('to','Published through',undefined,'date')}
-    {input('match','Location match',choices(p=>p.match))}
+    {input('match','Location match',matches)}
     <button className="savedfilter" aria-pressed={f.onlySaved} onClick={()=>set({...f,onlySaved:!f.onlySaved})}><Bookmark size={15}/>Saved papers only</button>
    </div>
    {bad&&<p className="gold">The end date must follow the start date.</p>}

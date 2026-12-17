@@ -25,14 +25,26 @@ const regionCodes:Record<string,string>={
 export const regions=Object.keys(regionCodes)
 const byCountry=new Map<string,string>()
 const names=new Intl.DisplayNames(['en'],{type:'region'})
-export const country=(cc:string)=>names.of(cc)||cc
+const countryNames=new Map<string,string>()
+export const country=(cc:string)=>{
+  if(!countryNames.has(cc))countryNames.set(cc,names.of(cc)||cc)
+  return countryNames.get(cc)!
+}
 export const norm=(s:string)=>s.toLowerCase().normalize('NFKD').replace(/\p{M}/gu,'').replace(/[^\p{L}\p{N}]+/gu,' ').trim()
 const aliases:Record<string,string>={usa:'US','u s a':'US','united states of america':'US','u s':'US',us:'US',uk:'GB','u k':'GB',england:'GB',scotland:'GB',wales:'GB','northern ireland':'GB',korea:'KR','republic of korea':'KR','people s republic of china':'CN','pr china':'CN','p r china':'CN',turkey:'TR',vietnam:'VN',brasil:'BR',deutschland:'DE',españa:'ES',espana:'ES',italia:'IT',russia:'RU',iran:'IR',uae:'AE',taiwan:'TW'}
 for(const [area,codes] of Object.entries(regionCodes)){
   for(const cc of codes.split(' ')){byCountry.set(cc,area);aliases[norm(country(cc))]=cc}
 }
 export const region=(place:Place)=>byCountry.get(place[1])||'Other'
-export const cityKey=(p:Place)=>[p[0],p[1],p[2].toFixed(1),p[3].toFixed(1)].join(':')
+const keys=new WeakMap<Place,string>()
+export function cityKey(p:Place){
+  let key=keys.get(p)
+  if(!key){
+    key=[p[0],p[1],p[2].toFixed(1),p[3].toFixed(1)].join(':')
+    keys.set(p,key)
+  }
+  return key
+}
 const clean=(s:string)=>s.replace(/<[^>]+>/g,'').replace(/&amp;/g,'&').replace(/&quot;/g,'"').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&#39;|&apos;/g,"'").replace(/\s+/g,' ').trim()
 const states='al ak az ar ca co ct de fl ga hi id il in ia ks ky la me md ma mi mn ms mo mt ne nv nh nj nm ny nc nd oh ok or pa ri sc sd tn tx ut vt va wa wv wi wy dc'.split(' ')
 const stateNames='alabama|alaska|arizona|arkansas|california|colorado|connecticut|delaware|florida|georgia|hawaii|idaho|illinois|indiana|iowa|kansas|kentucky|louisiana|maine|maryland|massachusetts|michigan|minnesota|mississippi|missouri|montana|nebraska|nevada|new hampshire|new jersey|new mexico|new york|north carolina|north dakota|ohio|oklahoma|oregon|pennsylvania|rhode island|south carolina|south dakota|tennessee|texas|utah|vermont|virginia|washington|west virginia|wisconsin|wyoming|district of columbia'.split('|')
@@ -96,4 +108,23 @@ export function mergeLists(before:Paper[],fresh:Paper[]){
   for(const item of before)seen.set(item.doi.toLowerCase(),item)
   for(const item of fresh)seen.set(item.doi.toLowerCase(),item)
   return Array.from(seen.values()).sort((a,b)=>b.time-a.time)
+}
+
+const searchIndex=new WeakMap<Paper,string>()
+export function searchable(p:Paper){
+ let text=searchIndex.get(p)
+ if(text===undefined){
+   text=norm([p.title,p.doi,p.journal,p.author,p.authors,p.affiliation,p.publisher,p.place[0],p.place[1],country(p.place[1])].join(' '))
+   searchIndex.set(p,text)
+ }
+ return text
+}
+export function searchPredicate(q:string,exclude:string){
+ const included=norm(q).split(' ').filter(Boolean)
+ const excluded=exclude.split(',').map(norm).filter(Boolean)
+ return (p:Paper)=>{
+   if(!included.length&&!excluded.length)return true
+   const text=searchable(p)
+   return included.every(w=>text.includes(w))&&!excluded.some(w=>text.includes(w))
+ }
 }

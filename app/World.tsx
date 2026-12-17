@@ -1,8 +1,8 @@
 'use client'
-import React,{useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react'
+import React,{memo,useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react'
 import {Plus,Minus,Scan,MapPin,X} from 'lucide-react'
 import {cityKey,country,type Paper,type Place} from '../lib/research'
-export type City={place:Place,id:string,papers:Paper[]}
+export type City={place:Place,id:string,papers:Paper[],total?:number}
 export function cluster(rows:Paper[]){
   const buckets=new Map<string,City>()
   for(const p of rows){
@@ -41,35 +41,83 @@ type Props={
   groups:City[],selected:string,hot:string,latest:Set<string>,onChoose:(id:string)=>void,
   reset:number,focus:string,labels:boolean, onHover:(id:string)=>void
 }
-export default function World({groups,selected,hot,latest,onChoose,reset,focus,labels,onHover}:Props){
+const sprites=new Map<number,HTMLCanvasElement>()
+function sprite(radius:number){
+  const r=Math.round(radius*4)/4
+  let tile=sprites.get(r)
+  if(tile)return tile
+  const side=Math.ceil(r*3.1)
+  tile=document.createElement('canvas')
+  tile.width=tile.height=side*4
+  const c=tile.getContext('2d')!
+  c.scale(2,2)
+  c.translate(side,side)
+  const glow=c.createRadialGradient(0,0,0,0,0,r*3.1)
+  glow.addColorStop(0,'rgba(255,131,12,.46)');glow.addColorStop(1,'rgba(255,102,0,0)')
+  c.fillStyle=glow;c.fillRect(-side,-side,2*side,2*side)
+  c.beginPath();c.arc(0,0,r,0,Math.PI*2);c.fillStyle=r>4?'#ff8a23':'#ff751b';c.fill()
+  if(r>=3){c.beginPath();c.arc(0,0,r*.54,0,Math.PI*2);c.fillStyle='#ffca76';c.fill()}
+  sprites.set(r,tile)
+  return tile
+}
+function World({groups,selected,hot,latest,onChoose,reset,focus,labels,onHover}:Props){
   const holder=useRef<HTMLDivElement>(null),base=useRef<HTMLCanvasElement>(null),dots=useRef<HTMLCanvasElement>(null)
   const [shapes,setShapes]=useState<ReturnType<typeof coast>|null>(null)
   const [size,resize]=useState({w:980,h:545}),[view,setView]=useState(normal)
-  const [pointer,setPointer]=useState({x:-10,y:-10,id:''})
+  const [pointer,setPointer]=useState('')
+  const [detail,setDetail]=useState<ReturnType<typeof coast>|null>(null)
+  const coords=useRef<HTMLDivElement>(null)
+  const motion=useRef(0),frame=useRef(0),pending=useRef(normal)
+  const hovered=useRef(''),coordPoint=useRef({x:-1,y:-1})
   const [mapError,setError]=useState(false)
   const drag=useRef<{x:number,y:number,start:typeof normal,down:string}|null>(null)
   const pointers=useRef(new Map<number,{x:number,y:number}>())
   const pinch=useRef<{d:number,v:typeof normal}|null>(null)
   useEffect(()=>{
     let active=true
-    fetch('./earth.bin').then(r=>r.arrayBuffer()).then(raw=>{if(active)setShapes(coast(raw))}).catch(()=>setError(true))
+    const request=new AbortController()
+    async function basemap(file:string){
+      const res=await fetch(file,{signal:request.signal})
+      if(!res.ok)throw Error('Map unavailable')
+      return coast(await res.arrayBuffer())
+    }
+    basemap('./world.bin').catch(()=>active?basemap('./earth.bin'):null)
+      .then(data=>{if(active)setShapes(data)}).catch(()=>{if(active)setError(true)})
     const ro=new ResizeObserver(rs=>{const {width:w,height:h}=rs[0].contentRect;if(w&&h)resize({w,h})})
     ro.observe(holder.current!)
-    return ()=>{ro.disconnect();active=false}
+    return ()=>{ro.disconnect();active=false;request.abort();cancelAnimationFrame(frame.current);cancelAnimationFrame(motion.current)}
   },[])
-  useEffect(()=>{setView(normal);setPointer({x:-10,y:-10,id:''})},[reset])
+  useEffect(()=>{setView(normal);clear()},[reset])
   const {w,h}=size,{z}=view
+  const zoomed=z>=2.3
+  useEffect(()=>{
+    if(!zoomed||detail)return
+    const request=new AbortController()
+    const timer=setTimeout(()=>{
+      fetch('./earth.bin',{signal:request.signal}).then(r=>r.arrayBuffer())
+        .then(raw=>setDetail(coast(raw))).catch(()=>{})
+    },200)
+    return ()=>{clearTimeout(timer);request.abort()}
+  },[zoomed,detail])
+  const geometry=zoomed&&detail?detail:shapes
   const sx=Math.min(w/348,h/137),sy=Math.min(h/174,sx*1.17)
   const left=w/2+view.x-8*sx*z,mid=h/2+view.y+15*sy*z
-  const pins=useMemo<Marker[]>(()=>groups.map(g=>({...g,x:left+g.place[3]*sx*z,y:mid-north(g.place[2])*sy*z,r:Math.min(7.5,2.1+Math.log2(g.papers.length)*1.02)})).filter(p=>p.x>-12&&p.x<w+12&&p.y>-12&&p.y<h+12),[groups,left,mid,sx,sy,z,w,h])
+  const pins=useMemo<Marker[]>(()=>groups.map(g=>({...g,x:left+g.place[3]*sx*z,y:mid-north(g.place[2])*sy*z,r:Math.min(7.5,2.1+Math.log2(g.total??g.papers.length)*1.02)})).filter(p=>p.x>-12&&p.x<w+12&&p.y>-12&&p.y<h+12),[groups,left,mid,sx,sy,z,w,h])
   function constrain(v:typeof view){
     const dx=Math.max(0,180*sx*v.z-w/2)+sx*9*v.z,dy=Math.max(0,93*sy*v.z-h/2)+15*sy*v.z
     return {z:v.z,x:cap(v.x,-dx,dx),y:cap(v.y,-dy,dy)}
   }
-  function zoom(factor:number,x=w/2,y=h/2,init=view){
-    setPointer({x:-10,y:-10,id:''});onHover('')
+  function queueView(v:typeof view){
+    pending.current=v
+    if(!motion.current)motion.current=requestAnimationFrame(()=>{
+      motion.current=0
+      setView(pending.current)
+    })
+  }
+  function zoom(factor:number,x=w/2,y=h/2,init=motion.current?pending.current:view){
+    clear()
     const level=cap(init.z*factor,1,20),s=level/init.z
-    setView(level<=1?normal:constrain({z:level,x:(x-w/2)*(1-s)+init.x*s,y:(y-h/2)*(1-s)+init.y*s}))
+    queueView(level<=1?normal:constrain({z:level,x:(x-w/2)*(1-s)+init.x*s,y:(y-h/2)*(1-s)+init.y*s}))
   }
   useEffect(()=>{
     const g=groups.find(g=>g.id===focus)
@@ -87,17 +135,22 @@ export default function World({groups,selected,hot,latest,onChoose,reset,focus,l
     }
     el.addEventListener('wheel',wheel,{passive:false})
     return ()=>el.removeEventListener('wheel',wheel)
-  })
+  },[view,w,h,onHover])
   function prepare(canvas:HTMLCanvasElement){
-    const dpr=cap(window.devicePixelRatio,1,2.5)
-    canvas.width=w*dpr;canvas.height=h*dpr
+    const dpr=Math.min(cap(window.devicePixelRatio,1,2),Math.sqrt(4_000_000/(w*h)))
+    const width=Math.round(w*dpr),height=Math.round(h*dpr)
+    if(canvas.width!==width||canvas.height!==height){
+      canvas.width=width;canvas.height=height
+    }
     const c=canvas.getContext('2d')!
-    c.scale(dpr,dpr);return c
+    c.setTransform(dpr,0,0,dpr,0,0)
+    c.clearRect(0,0,w,h)
+    return c
   }
   useLayoutEffect(()=>{
     const c=prepare(base.current!)
-    if(!shapes)return
-    const {land,water}=shapes
+    if(!geometry)return
+    const {land,water}=geometry
     c.save()
     c.translate(left,mid);c.scale(sx*z,sy*z)
     c.fillStyle='#212c37';c.fill(land,'evenodd')
@@ -108,8 +161,13 @@ export default function World({groups,selected,hot,latest,onChoose,reset,focus,l
     c.save()
     c.translate(left,mid);c.scale(sx*z,sy*z);c.clip(land,'evenodd')
     c.scale(1/(sx*z),1/(sy*z));c.translate(-left,-mid)
-    c.fillStyle='rgba(151,180,210,.17)'
-    for(let y=1;y<h;y+=3.5)for(let x=1;x<w;x+=3.5)c.fillRect(x,y,1,1)
+    const tile=document.createElement('canvas')
+    tile.width=tile.height=7
+    const stipple=tile.getContext('2d')!
+    stipple.fillStyle='rgba(151,180,210,.17)'
+    for(const x of [1,4.5])for(const y of [1,4.5])stipple.fillRect(x,y,1,1)
+    c.fillStyle=c.createPattern(tile,'repeat')!
+    c.fillRect(0,0,w,h)
     c.restore()
     c.strokeStyle='rgba(116,149,180,.115)';c.lineWidth=.75
     c.beginPath()
@@ -128,8 +186,8 @@ export default function World({groups,selected,hot,latest,onChoose,reset,focus,l
         if(x>pad&&x<w-pad&&!(lng===-29&&w<960))c.fillText(name,x,y)
       }
     }
-  },[shapes,w,h,left,mid,sx,sy,z])
-  const highlighted=pointer.id||hot||selected
+  },[geometry,w,h,left,mid,sx,sy,z])
+  const highlighted=pointer||hot||selected
   const priority=useMemo(()=>{
     const prominent:Marker[]=[]
     for(const p of pins){
@@ -160,20 +218,32 @@ export default function World({groups,selected,hot,latest,onChoose,reset,focus,l
   },[priority,labels,w,h,pins])
   useLayoutEffect(()=>{
     const c=prepare(dots.current!)
-    for(const p of pins.slice().reverse()){
-      const {x,y,r}=p
-      const glow=c.createRadialGradient(x,y,0,x,y,r*3.1)
-      glow.addColorStop(0,'rgba(255,131,12,.46)');glow.addColorStop(1,'rgba(255,102,0,0)')
-      c.fillStyle=glow;c.fillRect(x-r*3.1,y-r*3.1,r*6.2,r*6.2)
-      c.beginPath();c.arc(x,y,r,0,Math.PI*2);c.fillStyle=r>4?'#ff8a23':'#ff751b';c.fill()
-      if(r>=3){c.beginPath();c.arc(x,y,r*.54,0,Math.PI*2);c.fillStyle='#ffca76';c.fill()}
+    for(let i=pins.length-1;i>=0;i--){
+      const {x,y,r}=pins[i]
+      const stamp=sprite(r),side=stamp.width/4
+      c.drawImage(stamp,x-side,y-side,side*2,side*2)
     }
   },[pins,w,h])
-  function hit(x:number,y:number){
-    let target='',best=window.matchMedia('(pointer:coarse)').matches?19:10
+  // A 24px cell is larger than either mouse or touch hit radius.
+  const grid=useMemo(()=>{
+    const cells=new Map<number,Marker[]>()
     for(const p of pins){
-      const d=Math.hypot(p.x-x,p.y-y)
-      if(d<best){best=d;target=p.id}
+      const key=Math.floor(p.x/24)+65536*Math.floor(p.y/24)
+      if(!cells.has(key))cells.set(key,[])
+      cells.get(key)!.push(p)
+    }
+    return cells
+  },[pins])
+  function hit(x:number,y:number){
+    let target='',best=window.matchMedia('(pointer:coarse)').matches?19**2:10**2
+    const cell=Math.floor(x/24)+65536*Math.floor(y/24)
+    for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++){
+      const candidates=grid.get(cell+i+65536*j)
+      if(!candidates)continue
+      for(const p of candidates){
+        const d=(p.x-x)**2+(p.y-y)**2
+        if(d<best){best=d;target=p.id}
+      }
     }
     if(!target)target=tags.find(t=>x>=t.x&&x<=t.x+t.width&&Math.abs(t.y-y)<12)?.p.id||''
     return target
@@ -193,7 +263,17 @@ export default function World({groups,selected,hot,latest,onChoose,reset,focus,l
       pinch.current={d:Math.hypot(a.x-b.x,a.y-b.y)||1,v:view};drag.current=null
     }
   }
-  function clear(){setPointer({x:-10,y:-10,id:''});onHover('')}
+  function pointAt(id:string){
+    if(hovered.current===id)return
+    hovered.current=id
+    setPointer(id)
+    onHover(id)
+  }
+  function clear(){
+    cancelAnimationFrame(frame.current);frame.current=0
+    pointAt('')
+    if(coords.current)coords.current.textContent=z.toFixed(1)+'×'
+  }
   function move(e:React.PointerEvent){
     const {x,y}=local(e)
     if(pointers.current.has(e.pointerId))pointers.current.set(e.pointerId,{x,y})
@@ -204,11 +284,17 @@ export default function World({groups,selected,hot,latest,onChoose,reset,focus,l
     }
     const start=drag.current
     if(start){
-      if(Math.hypot(x-start.x,y-start.y)>4){setView(constrain({...start.start,x:start.start.x+x-start.x,y:start.start.y+y-start.y}));clear()}
+      if(Math.hypot(x-start.x,y-start.y)>4&&start.start.z>1){queueView(constrain({...start.start,x:start.start.x+x-start.x,y:start.start.y+y-start.y}));clear()}
       return
     }
-    const id=(e.target as Element).closest('button')?'':hit(x,y)
-    setPointer({x,y,id});onHover(id)
+    if((e.target as Element).closest('button')){clear();return}
+    coordPoint.current={x,y}
+    if(!frame.current)frame.current=requestAnimationFrame(()=>{
+      frame.current=0
+      const {x,y}=coordPoint.current
+      pointAt(hit(x,y))
+      if(coords.current)coords.current.textContent=coord(latitude((mid-y)/(sy*z)),'N','S')+'  '+coord((((x-left)/(sx*z)+540)%360)-180,'E','W')
+    })
   }
   function up(e:React.PointerEvent){
     const st=drag.current,{x,y}=local(e)
@@ -216,9 +302,9 @@ export default function World({groups,selected,hot,latest,onChoose,reset,focus,l
     drag.current=null;pointers.current.delete(e.pointerId);pinch.current=null
   }
   const hi=pins.find(p=>p.id===highlighted)
-  const bursts=pins.filter(p=>latest.has(p.id)).slice(0,14)
+  const bursts=useMemo(()=>latest.size?pins.filter(p=>latest.has(p.id)).slice(0,14):[],[latest,pins])
   const coord=(v:number,a:string,b:string)=>Math.abs(v).toFixed(2)+'°'+(v>=0?a:b)
-  return <div ref={holder} className={'world '+(pointer.id?'aim':'')} role="region" aria-label="World map. Select a city to filter research. Zoom with the wheel or controls and drag to pan."
+  return <div ref={holder} className={'world '+(pointer?'aim':'')} role="region" aria-label="World map. Select a city to filter research. Zoom with the wheel or controls and drag to pan."
       onPointerDown={down} onPointerMove={move} onPointerLeave={clear} onPointerUp={up} onPointerCancel={up}
       onDoubleClick={e=>{if(!(e.target as Element).closest('button')){const b=e.currentTarget.getBoundingClientRect();zoom(1.7,e.clientX-b.left,e.clientY-b.top)}}}>
     <canvas ref={base}/><canvas ref={dots}/>
@@ -237,7 +323,7 @@ export default function World({groups,selected,hot,latest,onChoose,reset,focus,l
       {hi&&<g><circle cx={hi.x} cy={hi.y} r={hi.r+9} fill="#ff9d3622" stroke="#fff" strokeWidth="1.5"/><circle cx={hi.x} cy={hi.y} r={hi.r+2} fill="#fff1c8" stroke="#ff8324" strokeWidth="2"/></g>}
     </svg>
     {hi&&<div className="callout" style={{left:cap(hi.x-115,8,w-238),top:hi.y<108?hi.y+22:hi.y-95}}>
-      <strong>{hi.place[0]}, {hi.place[1]}</strong><span>{hi.papers.length.toLocaleString('en-US')} {hi.papers.length===1?'paper':'papers'} · {country(hi.place[1])}</span>
+      <strong>{hi.place[0]}, {hi.place[1]}</strong><span>{(hi.total??hi.papers.length).toLocaleString('en-US')} {(hi.total??hi.papers.length)===1?'paper':'papers'} · {country(hi.place[1])}</span>
     </div>}
     {mapError&&<div className="missing">Map baselayer unavailable</div>}
     <div className="maptools">
@@ -245,8 +331,10 @@ export default function World({groups,selected,hot,latest,onChoose,reset,focus,l
       <button onClick={()=>zoom(1/1.55)} disabled={z<=1} title="Zoom out" aria-label="Zoom out"><Minus/></button>
       <button onClick={()=>setView(normal)} title="Reset map view" aria-label="Reset map view"><Scan/></button>
     </div>
-    <div className="coord">{pointer.x>=0?coord(latitude((mid-pointer.y)/(sy*z)),'N','S')+'  '+coord((((pointer.x-left)/(sx*z)+540)%360)-180,'E','W'):z.toFixed(1)+'×'}</div>
+    <div className="coord" ref={coords}>{z.toFixed(1)}×</div>
     <div className="legend"><span>Papers per city</span><i/>1<i/>2–5<i/>6+</div>
     {selected&&<button className="selectedCity" onClick={()=>onChoose('')}><MapPin size={15}/>{groups.find(p=>p.id===selected)?.place[0]||'Clear city'}<X size={15}/></button>}
   </div>
 }
+
+export default memo(World)
