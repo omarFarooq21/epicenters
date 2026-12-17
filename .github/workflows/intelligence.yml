@@ -1,0 +1,44 @@
+name: Daily intelligence
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 4 * * *'
+permissions:
+  contents: write
+concurrency:
+  group: epicenters-daily
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    timeout-minutes: 18
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Compare complete UTC fortnights and publish a daily edition
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --test tests/signals.test.mjs
+          branch=$(git ls-remote --heads origin refs/heads/intelligence-data)
+          parent=()
+          if [[ -n "$branch" ]]; then
+            git fetch --depth=1 origin refs/heads/intelligence-data
+            git show FETCH_HEAD:public/intelligence.json >public/intelligence.json
+            parent=(-p "$(git rev-parse FETCH_HEAD)")
+          fi
+          node scripts/update-intelligence.mjs
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          export GIT_INDEX_FILE="$RUNNER_TEMP/edition-index"
+          git read-tree --empty
+          git add -f public/intelligence.json
+          tree=$(git write-tree)
+          commit=$(git commit-tree "$tree" "${parent[@]}" -m 'Update research, repository and discussion signals')
+          git push origin "$commit:refs/heads/intelligence-data"
