@@ -1,0 +1,42 @@
+name: Breakout Radar
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '41 8 * * *'
+permissions:
+  contents: write
+concurrency:
+  group: epicenters-radar
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    timeout-minutes: 32
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Scan OpenAlex and publish a complete snapshot
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --test tests/radar.test.mjs
+          branch=$(git ls-remote --heads origin refs/heads/radar-data)
+          parent=()
+          if [[ -n "$branch" ]]; then
+            git fetch --depth=1 origin refs/heads/radar-data
+            git show FETCH_HEAD:public/radar.bin >public/radar.bin
+            parent=(-p "$(git rev-parse FETCH_HEAD)")
+          fi
+          node scripts/update-radar.mjs
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          export GIT_INDEX_FILE="$RUNNER_TEMP/radar-index"
+          git read-tree --empty
+          git add -f public/radar.bin
+          tree=$(git write-tree)
+          commit=$(git commit-tree "$tree" "${parent[@]}" -m 'Refresh topic windows and field comparisons')
+          git push origin "$commit:refs/heads/radar-data"
