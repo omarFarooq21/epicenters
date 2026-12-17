@@ -9,6 +9,7 @@ export type RequestMessage=
 export type Update=
  | {type:'ready',rows:Paper[],older:number,last:number}
  | {type:'past',rows:Paper[]}
+ | {type:'restored',rows:Paper[],older:number}
  | {type:'page',rows:Paper[],progress:Progress}
  | {type:'done',last:number,notice:string,failed:boolean,history:boolean}
  | {type:'warning',notice:string}
@@ -24,9 +25,10 @@ export function olderThan(rows:Paper[],time:number){
  return lo
 }
 const minute=60000
-export function syncStart(now:number,lastSuccess:number,seedTime:number){
+export function syncStart(now:number,lastSuccess:number,latestRecord:number){
  // Bound automatic catch-up to the live window. History can request any gap.
- const edge=lastSuccess||seedTime
+ // Crossref can be an hour or more behind the time of a successful check.
+ const edge=lastSuccess&&latestRecord?Math.min(lastSuccess,latestRecord):latestRecord||lastSuccess
  return Math.max(now-360*minute,Math.min(edge,now)-10*minute)
 }
 export function delayUntilRefresh(now:number,last:number,rate:number){

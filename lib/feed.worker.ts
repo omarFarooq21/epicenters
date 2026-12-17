@@ -4,7 +4,7 @@ import {syncStart,type RequestMessage,type Update} from './archive'
 
 const send=(event:Update)=>self.postMessage(event)
 let root='',staticSite=false,db:IDBDatabase|undefined,directory:Directory|undefined
-let last=0,seedTime=0,oldest=0,working=false
+let last=0,latestRecord=0,oldest=0,working=false
 let request=new AbortController()
 const assets=(filename:string)=>new URL(filename,root).href
 type Data={message:{items:RecordData[],'next-cursor'?:string,'total-results':number}}
@@ -23,23 +23,37 @@ async function asset<T>(name:string,signal:AbortSignal){
  }
  return read<T>(assets(name+'.json'),signal)
 }
-function database():Promise<IDBDatabase>{
+// An older tab may keep the pre-index database open. Keep the feed usable
+// during that upgrade, then restore recent rows and flush writes automatically.
+const pending=new Map<string,Paper>()
+let upgrading=false
+function database():Promise<IDBDatabase|undefined>{
  return new Promise((ok,fail)=>{
    const open=indexedDB.open('epicenters.archive',2)
-   let blocked=false
+   function defer(){
+     upgrading=true
+     send({type:'warning',notice:'Another tab is using the previous archive. Reload that tab to finish the upgrade.'})
+     ok(undefined)
+   }
+   const timeout=setTimeout(defer,2500)
    open.onupgradeneeded=()=>{
      const store=open.result.objectStoreNames.contains('papers')?
        open.transaction!.objectStore('papers'):open.result.createObjectStore('papers',{keyPath:'doi'})
      if(!store.indexNames.contains('time'))store.createIndex('time','time')
      open.result.createObjectStore('meta')
    }
-   open.onblocked=()=>{blocked=true;fail(Error('Another tab is using the previous version'))}
+   open.onblocked=()=>{clearTimeout(timeout);defer()}
    open.onsuccess=()=>{
-     if(blocked){open.result.close();return}
+     clearTimeout(timeout)
      open.result.onversionchange=()=>open.result.close()
-     ok(open.result)
+     if(upgrading)void resume(open.result)
+     else ok(open.result)
    }
-   open.onerror=()=>fail(open.error)
+   open.onerror=()=>{
+     clearTimeout(timeout)
+     if(upgrading){upgrading=false;pending.clear();localOnly()}
+     else fail(open.error)
+   }
  })
 }
 function result<T>(r:IDBRequest<T>):Promise<T>{
@@ -54,7 +68,10 @@ function localOnly(){
  send({type:'warning',notice:'Device storage unavailable. New papers will stay in this tab only.'})
 }
 async function remember(rows:Paper[],key?:string,value?:number){
- if(!db)return
+ if(!db){
+   if(upgrading)for(const p of rows)pending.set(p.doi,p)
+   return
+ }
  try{
    const conn=db
    await new Promise<void>((ok,fail)=>{
@@ -68,26 +85,46 @@ async function remember(rows:Paper[],key?:string,value?:number){
  }catch{localOnly()}
 }
 const byTime=()=>db!.transaction('papers').objectStore('papers').index('time')
+async function recentRows(){
+ const cursor=await result(byTime().openKeyCursor(null,'prev'))
+ if(!cursor)return {rows:[] as Paper[],older:0}
+ const since=Number(cursor.key)-6*HOUR
+ const [recent,prev]=await Promise.all([
+   result(byTime().getAll(IDBKeyRange.lowerBound(since))),
+   result(byTime().openKeyCursor(IDBKeyRange.upperBound(since,true),'prev'))
+ ])
+ return {rows:recent.reverse() as Paper[],older:Number(prev?.key)||0}
+}
+async function resume(conn:IDBDatabase){
+ upgrading=false
+ db=conn
+ try{
+   await remember(Array.from(pending.values()),last?'last':undefined,last)
+   pending.clear()
+   if(!db)return
+   const {rows,older}=await recentRows()
+   latestRecord=Math.max(latestRecord,rows[0]?.time||0)
+   oldest=rows.at(-1)?.time||oldest
+   send({type:'restored',rows,older})
+ }catch{localOnly()}
+}
 async function init(config:Extract<RequestMessage,{type:'init'}>){
  root=config.root
  staticSite=config.staticSite
  let rows:Paper[]=[],older=0,seeded=false
  try{
    db=await database()
-   const meta=db.transaction('meta').objectStore('meta')
-   const [stamp,seed,cursor]=await Promise.all([
-     result(meta.get('last')),result(meta.get('seed')),result(byTime().openKeyCursor(null,'prev'))
-   ])
-   if(cursor){
-     last=Number(stamp??config.last)||0
-     seeded=Boolean(seed)
-     const since=Number(cursor.key)-6*HOUR
-     const [recent,prev]=await Promise.all([
-       result(byTime().getAll(IDBKeyRange.lowerBound(since))),
-       result(byTime().openKeyCursor(IDBKeyRange.upperBound(since,true),'prev'))
+   if(db){
+     const meta=db.transaction('meta').objectStore('meta')
+     const [stamp,seed,recent]=await Promise.all([
+       result(meta.get('last')),result(meta.get('seed')),recentRows()
      ])
-     rows=recent.reverse()
-     older=Number(prev?.key)||0
+     rows=recent.rows
+     older=recent.older
+     if(rows.length){
+       last=Number(stamp??config.last)||0
+       seeded=Boolean(seed)
+     }
    }
  }catch{localOnly()}
  // Seed empty devices once. The structured archive serves subsequent opens.
@@ -100,7 +137,7 @@ async function init(config:Extract<RequestMessage,{type:'init'}>){
      void remember(missing,'seed',seed[0].time)
    }
  }
- seedTime=rows[0]?.time||0
+ latestRecord=Math.max(latestRecord,rows[0]?.time||0)
  oldest=rows.at(-1)?.time||0
  send({type:'ready',rows,last,older})
 }
@@ -126,7 +163,8 @@ async function load(from?:number,until?:number){
  working=true
  request=new AbortController()
  const signal=request.signal,history=from!==undefined,now=Date.now(),end=until??now
- const start=from??syncStart(now,last,seedTime)
+ const start=from??syncStart(now,last,latestRecord)
+ let newestReceived=latestRecord
  let count=0,matches=0,cursor='*',prior='',notice='',failed=false
  try{
    do{
@@ -143,6 +181,8 @@ async function load(from?:number,until?:number){
      const rows:Paper[]=[]
      for(const entry of raw){
        try{
+         const time=entry.created?.timestamp
+         if(time&&time<=end)newestReceived=Math.max(newestReceived,time)
          const p=normalize(entry,directory)
          if(p&&p.time>=start&&p.time<=end)rows.push(p)
        }catch{/* Skip a malformed source record. */}
@@ -158,6 +198,7 @@ async function load(from?:number,until?:number){
    }while(true)
    signal.throwIfAborted()
    if(!history){
+     latestRecord=newestReceived
      last=now
      await remember([],'last',last)
    }else notice=matches.toLocaleString('en-US')+' mapped records retrieved for the requested period.'

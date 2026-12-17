@@ -43,6 +43,7 @@ test('polling respects a fresh cache, manual mode and the recent coverage window
  assert.equal(syncStart(t,0,t-HOUR),t-HOUR-600000)
  assert.equal(syncStart(t,t-defaultInterval,0),t-900000)
  assert.equal(syncStart(t,0,t-24*HOUR),t-6*HOUR)
+ assert.equal(syncStart(t,t-defaultInterval,t-HOUR),t-HOUR-600000)
 })
 test('a repeated update preserves identities and changed metadata merges in time order',()=>{
  const base=rows.slice(0,50)
@@ -59,4 +60,43 @@ test('search uses the same normalized fields, handles accents and excludes phras
  assert.ok(searchPredicate('sao paulo doe','')(sample))
  assert.equal(searchPredicate('sao','news, JOHN DOE')(sample),false)
  assert.ok(searchPredicate(sample.doi,'')(sample))
+})
+
+import {runInNewContext} from 'node:vm'
+import {workerURL} from '../lib/worker-url.ts'
+test('a legacy tab holding the database open does not block the map and queued writes resume',async()=>{
+ const events=[],stored=new Map(),open={}
+ function request(value){
+   const req={result:value}
+   queueMicrotask(()=>req.onsuccess())
+   return req
+ }
+ const byTime={
+   openKeyCursor:range=>request(range?undefined:{key:newest}),
+   getAll:()=>request([...stored.values()].reverse())
+ }
+ open.result={
+   transaction(_,mode){
+     const tx={objectStore:()=>({put:p=>stored.set(p.doi,p),index:()=>byTime})}
+     if(mode==='readwrite')queueMicrotask(()=>tx.oncomplete())
+     return tx
+   }
+ }
+ const worker={postMessage:event=>events.push(event)}
+ const wait=()=>new Promise(resolve=>setImmediate(resolve))
+ const ctx={self:worker,URL,URLSearchParams,AbortController,AbortSignal,setTimeout,clearTimeout,
+   indexedDB:{open:()=>open},IDBKeyRange:{lowerBound:x=>x,upperBound:x=>x},
+   fetch:async()=>({ok:true,json:async()=>rows.slice(0,12)})}
+ runInNewContext(raw(workerURL).toString(),ctx)
+ worker.onmessage({data:{type:'init',root:'https://example.org/epicenters/',staticSite:true,last:0}})
+ open.onblocked()
+ await wait()
+ assert.equal(events.at(-1).type,'ready')
+ assert.equal(events.at(-1).rows.length,12)
+ assert.equal(stored.size,0)
+ open.onsuccess()
+ await wait()
+ assert.equal(stored.size,12)
+ assert.equal(events.at(-1).type,'restored')
+ assert.equal(events.at(-1).rows.length,12)
 })

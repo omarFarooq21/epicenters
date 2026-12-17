@@ -36,7 +36,7 @@ export function usePapers(){
    if(pref!==null&&[0,60000,300000,900000,1800000,3600000].includes(+pref))change(rate.current=+pref)
    const prior=Number(stored(historyKey))||0
    let active=true,ready=false,working=false,expanding=false,archiveEdge=0,lastSync=0,lastAttempt=0
-   let collection:Paper[]=[],worker:Worker
+   let collection:Paper[]=[],worker:Worker,restored:Extract<Update,{type:'restored'}>|undefined
    const index=new Map<string,Paper>()
    const request=new AbortController()
    let timer:ReturnType<typeof setTimeout>,clear:ReturnType<typeof setTimeout>
@@ -75,14 +75,23 @@ export function usePapers(){
      switch(data.type){
        case 'ready':{
          ready=true
-         collection=data.rows
+         collection=restored?reconcile(data.rows,restored.rows,new Map(data.rows.map(p=>[p.doi.toLowerCase(),p]))):data.rows
          for(const p of collection)index.set(p.doi.toLowerCase(),p)
-         setOlder(archiveEdge=data.older)
+         setOlder(archiveEdge=restored?.older??data.older)
+         restored=undefined
          setOpening(null);setPapers(collection)
          setLast(lastSync=data.last);setBusy(false)
          setStatus()
          if(!collection.length&&rate.current&&!document.hidden)refresh.current()
          else schedule()
+         break
+       }
+       case 'restored':{
+         setNotice('')
+         if(!ready){restored=data;break}
+         collection=reconcile(collection,data.rows,index)
+         setPapers(collection)
+         setOlder(archiveEdge=data.older)
          break
        }
        case 'past':{
