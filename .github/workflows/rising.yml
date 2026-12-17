@@ -1,0 +1,64 @@
+# .github/workflows/rising.yml
+name: Rising articles
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '2-59/5 * * * *'
+permissions:
+  contents: write
+concurrency:
+  group: epicenters-rising
+  cancel-in-progress: false
+jobs:
+  collect:
+    if: github.ref == 'refs/heads/main'
+    timeout-minutes: 8
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Load last snapshot and check the ranker
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm ci --omit=dev --ignore-scripts --no-audit --no-fund
+          node tests/rising.test.mjs
+          mkdir -p public
+          branch=$(git ls-remote --heads origin refs/heads/rising-data)
+          if [[ -n "$branch" ]]; then
+            git fetch --depth=1 origin refs/heads/rising-data
+            git show FETCH_HEAD:public/publishers.json >public/publishers.json
+            git show FETCH_HEAD:public/rising.json >public/rising.json
+            git rev-parse FETCH_HEAD >"$RUNNER_TEMP/rising-parent"
+          fi
+      - name: Collect public metadata
+        run: node scripts/update-rising.mjs
+      - name: Rank publishers once per UTC day
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ ! -s public/publishers.json ]]; then
+            node scripts/update-publishers.mjs
+          elif node -e "const last = require('./public/publishers.json').generated; process.exit(Math.floor(last / 86400000) === Math.floor(Date.now() / 86400000) ? 1 : 0)"; then
+            node scripts/update-publishers.mjs || echo "::warning::Retaining last publisher ranking"
+          fi
+      - name: Publish snapshots to rising-data
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          export GIT_INDEX_FILE="$RUNNER_TEMP/rising-index"
+          git read-tree --empty
+          git add -f public/rising.json public/publishers.json
+          tree=$(git write-tree)
+          if [[ -f "$RUNNER_TEMP/rising-parent" ]]; then
+            parent=$(cat "$RUNNER_TEMP/rising-parent")
+            commit=$(git commit-tree "$tree" -p "$parent" -m 'Update activity')
+          else
+            commit=$(git commit-tree "$tree" -m 'Start activity')
+          fi
+          git push origin "$commit:refs/heads/rising-data"

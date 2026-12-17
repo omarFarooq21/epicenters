@@ -1,0 +1,14 @@
+[
+  {"domain":"simonwillison.net","feed":"https://simonwillison.net/atom/everything/"},
+  {"domain":"huggingface.co","feed":"https://huggingface.co/blog/feed.xml"},
+  {"domain":"bair.berkeley.edu","feed":"https://bair.berkeley.edu/blog/feed.xml"},
+  {"domain":"openai.com","feed":"https://openai.com/news/rss.xml"},
+  {"domain":"fast.ai","feed":"https://www.fast.ai/index.xml"},
+  {"domain":"blog.google","feed":"https://blog.google/innovation-and-ai/technology/ai/rss/"},
+  {"domain":"deepmind.google","feed":"https://deepmind.google/blog/rss.xml"},
+  {"domain":"spectrum.ieee.org","feed":"https://spectrum.ieee.org/feeds/topic/robotics.rss"},
+  {"domain":"therobotreport.com","feed":"https://www.therobotreport.com/feed/"},
+  {"domain":"ycombinator.com","feed":"https://www.ycombinator.com/blog/rss"},
+  {"domain":"ben-evans.com","feed":"https://www.ben-evans.com/benedictevans?format=rss"},
+  {"domain":"latent.space","feed":"https://latent.space/feed"}
+]
