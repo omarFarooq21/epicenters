@@ -2,6 +2,7 @@
 import React,{useCallback,useDeferredValue,useEffect,useMemo,useRef,useState} from 'react'
 import {Bookmark,CalendarDays,ChevronRight,Download,SlidersHorizontal,ArrowDownWideNarrow,BookOpen,ChartNoAxesColumn,Check,ChevronDown,ChevronLeft,CircleHelp,Copy,Globe2,MapPin,Maximize2,Minimize2,Pause,Play,Radio,RefreshCw,Search,SearchX,Tag,X} from 'lucide-react'
 import World,{cluster,type City} from './World'
+import Blogs from './Blogs'
 import Feed,{day} from './Feed'
 import {olderThan} from '../lib/archive'
 import {usePapers} from './usePapers'
@@ -121,6 +122,18 @@ function Help({close}:{close:()=>void}){
  </dialog>
 }
 export default function Terminal(){
+ const [blogs,setBlogs]=useState(false)
+ const [blogQuery,setBlogQuery]=useState('')
+ useEffect(()=>{
+   function navigate(){
+     const active=location.hash==='#blogs'
+     setBlogs(active)
+     if(active)animate(false)
+   }
+   navigate()
+   window.addEventListener('hashchange',navigate)
+   return ()=>window.removeEventListener('hashchange',navigate)
+ },[])
  const {papers,opening,older,expandArchive,last,mode,busy,pulse,refresh,frequency,setFrequency,stop,progress,notice,setNotice}=usePapers()
  const [filters,setFilters]=useState<Filters>(empty),[query,search]=useState('')
  const {area,journal}=filters
@@ -227,6 +240,7 @@ export default function Terminal(){
  },[position,playing,speed])
  useEffect(()=>{
    function shortcut(e:KeyboardEvent){
+     if(blogs)return
      if(helps||editing||history||e.target instanceof HTMLSelectElement||e.ctrlKey||e.metaKey||e.altKey||e.repeat)return
      if(e.target instanceof HTMLInputElement){if(e.key==='Escape'){e.target.blur();if(e.target===input.current)search('')}return}
      if(e.key==='/'){e.preventDefault();input.current?.focus()}
@@ -240,16 +254,23 @@ export default function Terminal(){
 
  useEffect(()=>{if(city&&!selected&&!opening)pick('')},[city,selected,opening])
  const refreshText=last?'Last check '+clock(last)+' UTC':mode==='snapshot'?'Saved records':mode==='offline'?'Feed offline':'Connecting'
- return <main className={expanded?'wide':''}>
+ return <main className={blogs?'blogs':expanded?'wide':''}>
   <header className="top">
    <div className="brand"><img src="./favicon.svg" width="32" height="32" alt=""/>EPICENTERS</div>
-   <div className="search"><Search size={18}/><input ref={input} aria-label="Search papers, institutions, cities" placeholder="Search papers, institutions, cities…" value={query} onChange={e=>{search(e.target.value);clearSelection()}}/>
+   <nav className="sections" aria-label="Explore">
+    <a href="#research" aria-current={!blogs?'page':undefined}>Research</a>
+    <a href="#blogs" aria-current={blogs?'page':undefined}>Blogs</a>
+   </nav>
+   {blogs ? <div className="search"><Search size={18}/><input aria-label="Search articles and publishers" placeholder="Search articles, publishers, cities…" value={blogQuery} onChange={e=>setBlogQuery(e.target.value)}/>
+     {blogQuery&&<button aria-label="Clear search" onClick={()=>setBlogQuery('')}><X size={17}/></button>}
+   </div> : <div className="search"><Search size={18}/><input ref={input} aria-label="Search papers, institutions, cities" placeholder="Search papers, institutions, cities…" value={query} onChange={e=>{search(e.target.value);clearSelection()}}/>
     {query?<button aria-label="Clear search" onClick={()=>search('')}><X size={17}/></button>:<kbd>/</kbd>}
-   </div>
-   <div className="right"><button className={'status '+state} onClick={()=>frozen||anchor?latest():mode==='live'?pause():refresh.current()} title={frozen||anchor?'Return to latest':mode==='live'?'Pause live display':'Refresh Crossref'}><i/>{state}</button><Clock/>
+   </div>}
+   {blogs ? <div className="right"><Clock/></div> : <div className="right"><button className={'status '+state} onClick={()=>frozen||anchor?latest():mode==='live'?pause():refresh.current()} title={frozen||anchor?'Return to latest':mode==='live'?'Pause live display':'Refresh Crossref'}><i/>{state}</button><Clock/>
     <button aria-label="About Epicenters" title="About and shortcuts (?)" onClick={()=>help(true)}><CircleHelp size={20}/></button>
-   </div>
+   </div>}
   </header>
+  {blogs ? <Blogs query={blogQuery} clearQuery={()=>setBlogQuery('')}/> : <>
   <div className="workspace">
    <section className="mapcol">
     <div className="toolbar">
@@ -275,8 +296,11 @@ export default function Terminal(){
       </div>
       {!shown.length&&<div className="emptyMap">{!newest&&busy?'Loading research…':position!==COUNT?'No registrations yet':'No matching epicenters'}</div>}
     </div>
-    <Timeline preview={preview?.bars} all={results} start={start} end={end} tick={tick} interval={interval} setTick={setTick} position={position} seek={seek} playing={playing} toggle={play} live={latest} speed={speed} setSpeed={setSpeed} anchored={!!anchor} history={()=>openHistory(true)}
-      prev={previous?()=>page(previous):undefined} next={following?()=>page(Math.min(newest,following+(COUNT-1)*tick)):undefined}/>
+    {newest ? <Timeline preview={preview?.bars} all={results} start={start} end={end} tick={tick} interval={interval} setTick={setTick} position={position} seek={seek} playing={playing} toggle={play} live={latest} speed={speed} setSpeed={setSpeed} anchored={!!anchor} history={()=>openHistory(true)}
+      prev={previous?()=>page(previous):undefined} next={following?()=>page(Math.min(newest,following+(COUNT-1)*tick)):undefined}/> :
+      <div className="timeline"><div className="timehead"><ChartNoAxesColumn size={18}/><h3>Activity</h3>
+        <button className="history" onClick={()=>openHistory(true)}><CalendarDays size={16}/>History</button>
+      </div></div>}
    </section>
    <section className="feed" ref={panel}>
     <div className="feedhead">
@@ -302,5 +326,6 @@ export default function Terminal(){
   {editing&&<FilterDialog filters={filters} q={query} records={windowed} saved={saved} apply={(f,q)=>{setFilters(f);search(q);clearSelection();edit(false);recenter(x=>x+1)}} close={()=>edit(false)}/>}
   {history&&!older&&!opening&&<HistoryDialog close={()=>openHistory(false)} load={(a,b)=>{openHistory(false);setTick(0);refresh.current(a,b)}} first={oldest} last={newest} count={source.length} busy={busy}/>}
   {helps&&<Help close={()=>help(false)}/>}
+  </>}
  </main>
 }

@@ -38,6 +38,7 @@ function coast(raw:ArrayBuffer){
 }
 type Marker=City & {x:number,y:number,r:number}
 type Props={
+  unit?:'paper'|'article'|'publisher',
   groups:City[],selected:string,hot:string,latest:Set<string>,onChoose:(id:string)=>void,
   reset:number,focus:string,labels:boolean, onHover:(id:string)=>void
 }
@@ -60,7 +61,7 @@ function sprite(radius:number){
   sprites.set(r,tile)
   return tile
 }
-function World({groups,selected,hot,latest,onChoose,reset,focus,labels,onHover}:Props){
+function World({groups,selected,hot,latest,onChoose,reset,focus,labels,onHover,unit='paper'}:Props){
   const holder=useRef<HTMLDivElement>(null),base=useRef<HTMLCanvasElement>(null),dots=useRef<HTMLCanvasElement>(null)
   const [shapes,setShapes]=useState<ReturnType<typeof coast>|null>(null)
   const [size,resize]=useState({w:980,h:545}),[view,setView]=useState(normal)
@@ -116,7 +117,10 @@ function World({groups,selected,hot,latest,onChoose,reset,focus,labels,onHover}:
   }
   function zoom(factor:number,x=w/2,y=h/2,init=motion.current?pending.current:view){
     clear()
-    const level=cap(init.z*factor,1,20),s=level/init.z
+    // Stop only at the precision where map coordinates lose whole pixels.
+    const level=Math.max(1,init.z*factor)
+    if(!Number.isSafeInteger(Math.ceil(level*360*Math.max(sx,sy))))return
+    const s=level/init.z
     queueView(level<=1?normal:constrain({z:level,x:(x-w/2)*(1-s)+init.x*s,y:(y-h/2)*(1-s)+init.y*s}))
   }
   useEffect(()=>{
@@ -304,7 +308,7 @@ function World({groups,selected,hot,latest,onChoose,reset,focus,labels,onHover}:
   const hi=pins.find(p=>p.id===highlighted)
   const bursts=useMemo(()=>latest.size?pins.filter(p=>latest.has(p.id)).slice(0,14):[],[latest,pins])
   const coord=(v:number,a:string,b:string)=>Math.abs(v).toFixed(2)+'°'+(v>=0?a:b)
-  return <div ref={holder} className={'world '+(pointer?'aim':'')} role="region" aria-label="World map. Select a city to filter research. Zoom with the wheel or controls and drag to pan."
+  return <div ref={holder} className={'world '+(pointer?'aim':'')} role="region" aria-label={'World map. Select a city to filter '+unit+'s. Zoom with the wheel or controls and drag to pan.'}
       onPointerDown={down} onPointerMove={move} onPointerLeave={clear} onPointerUp={up} onPointerCancel={up}
       onDoubleClick={e=>{if(!(e.target as Element).closest('button')){const b=e.currentTarget.getBoundingClientRect();zoom(1.7,e.clientX-b.left,e.clientY-b.top)}}}>
     <canvas ref={base}/><canvas ref={dots}/>
@@ -323,16 +327,16 @@ function World({groups,selected,hot,latest,onChoose,reset,focus,labels,onHover}:
       {hi&&<g><circle cx={hi.x} cy={hi.y} r={hi.r+9} fill="#ff9d3622" stroke="#fff" strokeWidth="1.5"/><circle cx={hi.x} cy={hi.y} r={hi.r+2} fill="#fff1c8" stroke="#ff8324" strokeWidth="2"/></g>}
     </svg>
     {hi&&<div className="callout" style={{left:cap(hi.x-115,8,w-238),top:hi.y<108?hi.y+22:hi.y-95}}>
-      <strong>{hi.place[0]}, {hi.place[1]}</strong><span>{(hi.total??hi.papers.length).toLocaleString('en-US')} {(hi.total??hi.papers.length)===1?'paper':'papers'} · {country(hi.place[1])}</span>
+      <strong>{hi.place[0]}, {hi.place[1]}</strong><span>{(hi.total??hi.papers.length).toLocaleString('en-US')} {(hi.total??hi.papers.length)===1?unit:unit+'s'} · {country(hi.place[1])}</span>
     </div>}
     {mapError&&<div className="missing">Map baselayer unavailable</div>}
     <div className="maptools">
-      <button onClick={()=>zoom(1.55)} disabled={z>=20} title="Zoom in" aria-label="Zoom in"><Plus/></button>
+      <button onClick={()=>zoom(1.55)} title="Zoom in" aria-label="Zoom in"><Plus/></button>
       <button onClick={()=>zoom(1/1.55)} disabled={z<=1} title="Zoom out" aria-label="Zoom out"><Minus/></button>
       <button onClick={()=>setView(normal)} title="Reset map view" aria-label="Reset map view"><Scan/></button>
     </div>
     <div className="coord" ref={coords}>{z.toFixed(1)}×</div>
-    <div className="legend"><span>Papers per city</span><i/>1<i/>2–5<i/>6+</div>
+    <div className="legend"><span>{unit[0].toUpperCase()+unit.slice(1)}s per city</span><i/>1<i/>2–5<i/>6+</div>
     {selected&&<button className="selectedCity" onClick={()=>onChoose('')}><MapPin size={15}/>{groups.find(p=>p.id===selected)?.place[0]||'Clear city'}<X size={15}/></button>}
   </div>
 }

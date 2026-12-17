@@ -1,0 +1,94 @@
+.sections{display:flex;align-items:center;gap:4px;flex-shrink:0}
+.sections a{padding:7px 12px;color:#b1bbc7;font-weight:500;font-size:.95rem;text-decoration:none;border:1px solid transparent;border-radius:4px}
+.sections a:hover{color:white;background:#171e26}
+.sections a[aria-current]{background:#261b12;border-color:#664021;color:#ffa354}
+.top .search{min-width:0;flex-shrink:1}
+.top .right{flex-shrink:0}
+.blogs .workspace{grid-template-columns:minmax(0,1fr) clamp(390px,35vw,610px)}
+.blogs .toolbar h1{font-size:1.0625rem;gap:9px}
+.blogs .toolbar select{max-width:51%}
+.blogs .viewbuttons button{display:flex}
+.blogs .feedhead{gap:20px}
+.blogs .feedhead button:not(.refreshPosts){width:auto;height:100%;border-radius:0;font:600 1rem Plex,Arial,sans-serif;color:#b3bfce;border-bottom:2px solid transparent;padding:2px 3px 0}
+.blogs .feedhead button[aria-pressed=true]{color:var(--orange);border-color:var(--orange)}
+.blogs .refreshPosts{margin-left:auto}
+.feedInfo{padding:12px 18px;font:400 .84rem/1.5 var(--font);color:#bac5d1;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+.postFilters,.postFilters label,.byline,.voting,.links,.links a,.pinned{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.postFilters{margin-top:9px;font:400 .9rem Plex,Arial,sans-serif;justify-content:space-between}
+.postFilters label{cursor:pointer;color:var(--white)}
+.postFilters input{appearance:auto;accent-color:var(--orange);width:16px;height:16px;margin:0}
+.postFilters button,.clearPlace,.emptyPosts button{color:var(--orange)}
+.clearPlace{margin-top:9px}
+.blogList{flex:1;min-height:0;overflow:auto;scrollbar-color:#37414b var(--bar)}
+.blogList article,.pinned{padding:17px 19px;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+.blogList article:hover,.blogList article.linked{background:#151c24}
+.blogList a{text-decoration:none;color:inherit}
+.blogList a:hover{text-decoration:underline;text-underline-offset:3px}
+.blogList h3{margin:7px 0 6px;font-size:1.125rem;line-height:1.28;font-weight:600}
+.byline{font:500 .825rem/1.45 var(--font);color:#aab8c7;gap:3px 10px}
+.byline span,.pinned svg,.articleTimes strong{color:#ff9940}
+.readingReason,.mapNotes p{font-size:.94rem;line-height:1.45;color:#c5cfda}
+.articleTimes{margin-top:9px;font:400 .815rem/1.55 var(--font);color:#a7b3c0}
+.links{gap:5px 16px;color:var(--cyan);font-size:.875rem}
+.links:not(:empty){margin-top:9px}
+.links a{gap:4px}
+.voting{margin-top:12px;gap:12px}
+.voting button{font-size:.9rem;color:#bac5d1;padding:5px 7px;border-radius:3px}
+.voting button:first-child{border:1px solid #394451}
+.voting button[aria-pressed=true]{color:#ffac62;background:#2c1f15;border-color:#895128}
+.blogList .pinned{font-size:1rem;font-weight:500;background:#141a20;gap:10px}
+.pinned span{margin-left:auto;color:#ffad6e;font:500 .8125rem var(--font)}
+.blogList .bestPost{color:#c3ceda;font-size:1rem}
+.emptyPosts{padding:26px 18px;color:#bdc7d4;text-align:center}
+.emptyPosts button{display:block;margin:10px auto}
+.mapNotes{flex-shrink:0;border-top:1px solid var(--line);background:var(--bar);padding:16px 21px}
+.mapNotes h2{font-size:1.06rem;font-weight:600}
+.mapNotes p{margin:5px 0 0;max-width:90ch}
+.mapNotes p:last-child{color:#a3afbf;font-size:.875rem}
+.blogs footer{font-size:.8125rem}
+@media(min-width:801px) and (max-width:1050px){
+  .top{gap:12px}
+  .top .clock{display:none}
+  .top .right{gap:9px}
+  .top .brand{gap:6px}
+  .sections a{padding:6px 8px}
+  .blogs .workspace{grid-template-columns:minmax(0,1fr) 370px}
+  .blogs .mapNotes{padding:10px 14px}
+  .blogs .mapNotes p{font-size:.875rem}
+  .blogs .toolbar h1{font-size:1rem;gap:5px}
+  .blogs .emptyMap{white-space:normal;text-align:center}
+}
+@media(max-width:800px){
+  .blogs .mapcol{height:auto}
+  .blogs .mapbox{flex:none;height:clamp(280px,44dvh,460px)}
+  .blogs .feed{height:auto}
+  .blogList{overflow:visible}
+  .blogs .feedhead{position:sticky;top:0}
+  .blogs .emptyMap{white-space:normal;text-align:center;width:75%}
+  .mapNotes{padding:12px 15px}
+  .mapNotes p{font-size:.875rem}
+  .blogs .toolbar h1{display:flex;font-size:1rem}
+  .blogs .selectedCity{top:68px}
+  .feedInfo{padding:10px 15px}
+  .blogList article,.pinned{padding:15px}
+}
+@media(max-width:630px){
+  .top .clock{display:none}
+  .top .brand{font-size:1rem;gap:6px}
+  .top .brand img{width:24px;height:24px}
+  .top .right{gap:6px}
+  .sections{margin-left:auto;gap:0}
+  .sections a{font-size:.9rem;padding:5px 7px}
+  .blogs .top .right{display:none}
+  .blogs .toolbar select{max-width:43%}
+}
+@media(max-width:455px){
+  .top .search{width:calc(100% - 104px);order:3;flex-grow:1}
+  .top .right{order:4;justify-content:flex-end}
+  .blogs .top .search{width:100%}
+}
+@media(max-width:360px){
+  .top .brand{font-size:.9rem}
+  .blogs .toolbar h1 svg{display:none}
+  .sections a{padding:4px 5px}
+}
