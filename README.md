@@ -10,6 +10,14 @@ Interactive world map and replay of newly registered scientific publications. Th
 * The time controls jump to adjacent records, scrub through registrations, and change playback speed. History retrieves older UTC ranges. All displays the full loaded archive. The map shows the currently visible interval.
 * Keyboard shortcuts include / for search, F for expanded map, Space to pause and Escape to clear a selection.
 
+## Intelligence
+
+Visit [Intelligence](https://omarfarooq21.github.io/epicenters/#intelligence) to follow a topic, organization, domain or saved search. GitHub Pages stores watches in this browser. The in-app daily brief shows recent samples and comparisons for your watchlist. Clear a watch with the × button. The public site has no billing or email delivery.
+
+The daily workflow is scheduled for 04:17 UTC. It publishes a small index to the separate `intelligence-data` branch. Twelve topics use OpenAlex title matches by publication date, GitHub non-fork creation by topic tag and distinct Hacker News links with 10+ points by submission date. Counts compare the last two complete 14-day periods. Two sources must each rise at least 25% and by 3 or more to at least 5 for an accelerating signal. Totals can move as sources catch up. Details and organization profiles use sampled records. Topic overlap alone does not establish a connection between a repository and a paper.
+
+Search downloads quantized weights from [Potion Base 8M](https://huggingface.co/minishlab/potion-base-8M) on demand. See [the bundled MIT license](public/potion8-license.txt). Local 256-dimensional mean embeddings supplement text matches across that sample, recent blog activity and up to 5,000 loaded Crossref records. If the weights cannot be loaded, keyword search remains available.
+
 ## Data flow
 
 The client checks Crossref while open, with automatic refresh every five minutes by default. It includes journal articles, conference proceedings articles and posted content with author affiliations. On a cold start a compact overview of the 16 December 2026 snapshot shows the first 18 papers and exact map and chart totals. A worker hydrates the archive and checks for new registrations. The world view uses simplified outlines and downloads the detailed map on zoom. Automatic updates use a ten-minute overlap and a six-hour catch-up window, follow API cursors and deduplicate by DOI. The browser skips scheduled checks in hidden tabs and waits until the next check is due after a fresh reload. After a long absence use History to fill earlier gaps. A history request can fetch earlier periods without a fixed cutoff. Select Stop to cancel a long import. Incomplete retrieval can leave gaps.

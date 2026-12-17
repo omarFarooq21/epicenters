@@ -3,4 +3,5 @@ import {createRoot} from 'react-dom/client'
 import Terminal from './app/page'
 import './app/globals.css'
 import './app/blogs.css'
+import './app/intelligence.css'
 createRoot(document.getElementById('root')!).render(<Terminal/>)

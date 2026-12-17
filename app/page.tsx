@@ -3,6 +3,7 @@ import React,{useCallback,useDeferredValue,useEffect,useMemo,useRef,useState} fr
 import {Bookmark,CalendarDays,ChevronRight,Download,SlidersHorizontal,ArrowDownWideNarrow,BookOpen,ChartNoAxesColumn,Check,ChevronDown,ChevronLeft,CircleHelp,Copy,Globe2,MapPin,Maximize2,Minimize2,Pause,Play,Radio,RefreshCw,Search,SearchX,Tag,X} from 'lucide-react'
 import World,{cluster,type City} from './World'
 import Blogs from './Blogs'
+import Intelligence from './Intelligence'
 import Feed,{day} from './Feed'
 import {olderThan} from '../lib/archive'
 import {usePapers} from './usePapers'
@@ -122,13 +123,17 @@ function Help({close}:{close:()=>void}){
  </dialog>
 }
 export default function Terminal(){
+ const [intel,setIntel]=useState(false)
+ const [intelQuery,setIntelQuery]=useState('')
  const [blogs,setBlogs]=useState(false)
  const [blogQuery,setBlogQuery]=useState('')
  useEffect(()=>{
    function navigate(){
      const active=location.hash==='#blogs'
+     const insights=location.hash==='#intelligence'
      setBlogs(active)
-     if(active)animate(false)
+     setIntel(insights)
+     if(active||insights)animate(false)
    }
    navigate()
    window.addEventListener('hashchange',navigate)
@@ -240,7 +245,7 @@ export default function Terminal(){
  },[position,playing,speed])
  useEffect(()=>{
    function shortcut(e:KeyboardEvent){
-     if(blogs)return
+     if(blogs||intel)return
      if(helps||editing||history||e.target instanceof HTMLSelectElement||e.ctrlKey||e.metaKey||e.altKey||e.repeat)return
      if(e.target instanceof HTMLInputElement){if(e.key==='Escape'){e.target.blur();if(e.target===input.current)search('')}return}
      if(e.key==='/'){e.preventDefault();input.current?.focus()}
@@ -254,23 +259,26 @@ export default function Terminal(){
 
  useEffect(()=>{if(city&&!selected&&!opening)pick('')},[city,selected,opening])
  const refreshText=last?'Last check '+clock(last)+' UTC':mode==='snapshot'?'Saved records':mode==='offline'?'Feed offline':'Connecting'
- return <main className={blogs?'blogs':expanded?'wide':''}>
+ return <main className={intel?'intel':blogs?'blogs':expanded?'wide':''}>
   <header className="top">
    <div className="brand"><img src="./favicon.svg" width="32" height="32" alt=""/>EPICENTERS</div>
    <nav className="sections" aria-label="Explore">
-    <a href="#research" aria-current={!blogs?'page':undefined}>Research</a>
+    <a href="#research" aria-current={!blogs&&!intel?'page':undefined}>Research</a>
     <a href="#blogs" aria-current={blogs?'page':undefined}>Blogs</a>
+    <a href="#intelligence" aria-current={intel?'page':undefined}>Intelligence</a>
    </nav>
-   {blogs ? <div className="search"><Search size={18}/><input aria-label="Search articles and publishers" placeholder="Search articles, publishers, cities…" value={blogQuery} onChange={e=>setBlogQuery(e.target.value)}/>
+   {intel ? <div className="search"><Search size={18}/><input type="text" maxLength={180} aria-label="Semantic search" placeholder="Search by meaning across papers, blogs and code…" value={intelQuery} onChange={e=>setIntelQuery(e.target.value)} onKeyDown={e=>{if(e.key==='Escape')setIntelQuery('')}}/>
+     {intelQuery&&<button aria-label="Clear search" onClick={()=>setIntelQuery('')}><X size={17}/></button>}
+   </div> : blogs ? <div className="search"><Search size={18}/><input aria-label="Search articles and publishers" placeholder="Search articles, publishers, cities…" value={blogQuery} onChange={e=>setBlogQuery(e.target.value)}/>
      {blogQuery&&<button aria-label="Clear search" onClick={()=>setBlogQuery('')}><X size={17}/></button>}
    </div> : <div className="search"><Search size={18}/><input ref={input} aria-label="Search papers, institutions, cities" placeholder="Search papers, institutions, cities…" value={query} onChange={e=>{search(e.target.value);clearSelection()}}/>
     {query?<button aria-label="Clear search" onClick={()=>search('')}><X size={17}/></button>:<kbd>/</kbd>}
    </div>}
-   {blogs ? <div className="right"><Clock/></div> : <div className="right"><button className={'status '+state} onClick={()=>frozen||anchor?latest():mode==='live'?pause():refresh.current()} title={frozen||anchor?'Return to latest':mode==='live'?'Pause live display':'Refresh Crossref'}><i/>{state}</button><Clock/>
+   {blogs||intel ? <div className="right"><Clock/></div> : <div className="right"><button className={'status '+state} onClick={()=>frozen||anchor?latest():mode==='live'?pause():refresh.current()} title={frozen||anchor?'Return to latest':mode==='live'?'Pause live display':'Refresh Crossref'}><i/>{state}</button><Clock/>
     <button aria-label="About Epicenters" title="About and shortcuts (?)" onClick={()=>help(true)}><CircleHelp size={20}/></button>
    </div>}
   </header>
-  {blogs ? <Blogs query={blogQuery} clearQuery={()=>setBlogQuery('')}/> : <>
+  {intel ? <Intelligence papers={papers} query={intelQuery} onQuery={setIntelQuery}/> : blogs ? <Blogs query={blogQuery} clearQuery={()=>setBlogQuery('')}/> : <>
   <div className="workspace">
    <section className="mapcol">
     <div className="toolbar">
