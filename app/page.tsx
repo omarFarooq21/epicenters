@@ -1,6 +1,8 @@
 'use client'
 import React,{useCallback,useDeferredValue,useEffect,useMemo,useRef,useState} from 'react'
 import {Bookmark,CalendarDays,ChevronRight,Download,SlidersHorizontal,ArrowDownWideNarrow,BookOpen,ChartNoAxesColumn,Check,ChevronDown,ChevronLeft,CircleHelp,Copy,Globe2,MapPin,Maximize2,Minimize2,Pause,Play,Radio,RefreshCw,Search,SearchX,Tag,X} from 'lucide-react'
+import ScopeBar,{ScopeContext} from './Scope'
+import {accepts,defaults,type Scope} from '../lib/venues'
 import World,{cluster,type City} from './World'
 import Blogs from './Blogs'
 import Intelligence from './Intelligence'
@@ -145,6 +147,15 @@ function Help({close}:{close:()=>void}){
  </dialog>
 }
 export default function Terminal(){
+ const [scope,setScope]=useState<Scope>(defaults)
+ useEffect(()=>{
+   const stored=pref<Scope>('publication-scope.v1',defaults)
+   if(typeof stored?.selected==='boolean'&&typeof stored?.hideArxiv==='boolean')setScope(stored)
+ },[])
+ function changeScope(next:Scope){
+   setScope(next);save('publication-scope.v1',next)
+   setFilters(f=>({...f,journal:'',kind:next.selected?'':f.kind}));clearSelection();jump(null);animate(false)
+ }
  const [radar,setRadar]=useState(false)
  const [topicId,setTopicId]=useState('')
  const [radarQuery,queryRadar]=useState('')
@@ -204,14 +215,16 @@ export default function Terminal(){
  const {start,end,tick,edges}=grid
  const COUNT=edges.length-1,position=Math.min(COUNT,step??COUNT)
  const before=edges[position]
- const preview=opening&&activeSpan==='bars'&&basis==='registered'&&interval===defaultInterval&&!totalFilters&&!deferredQuery&&!frozen&&position===COUNT?opening:null
+ const preview=!scope.selected&&!scope.hideArxiv&&opening&&activeSpan==='bars'&&basis==='registered'&&interval===defaultInterval&&!totalFilters&&!deferredQuery&&!frozen&&position===COUNT?opening:null
  useEffect(()=>{
    if(older&&(basis!=='registered'||activeSpan!=='bars'||!interval||interval>defaultInterval||anchor||history||filters.onlySaved))expandArchive()
  },[older,interval,basis,activeSpan,anchor,history,filters.onlySaved,expandArchive])
- const {windowed,previous,following}=useMemo(()=>{
+ const {windowed:unfiltered,previous,following}=useMemo(()=>{
    const lo=olderThan(source,end),hi=olderThan(source,start)
    return {windowed:lo===0&&hi===source.length?source:source.slice(lo,hi),previous:source[hi]?.time||older,following:source[lo-1]?.time}
  },[source,start,end,older])
+ const windowed=useMemo(()=>scope.selected||scope.hideArxiv?unfiltered.filter(p=>accepts(p,scope)):unfiltered,[unfiltered,scope])
+ const journalPapers=useMemo(()=>intel?papers.filter(p=>accepts(p,scope)):[],[papers,scope,intel])
  const journals=useMemo(()=>Array.from(new Set(windowed.map(p=>p.journal))).sort((a,b)=>a.localeCompare(b)),[windowed])
  // Warm only the current screen in small idle slices. A search can run before
  // this finishes and reuses the same weakly-held, normalized text.
@@ -257,7 +270,7 @@ export default function Terminal(){
  const rows=useMemo(()=>reverse?[...visible].reverse():visible,[visible,reverse])
  const countries=useMemo(()=>new Set(groups.map(g=>g.place[1])).size,[groups])
  const selectPaper=useCallback((p:Paper)=>{show(p);highlight('')},[])
- const feedKey=useMemo(()=>JSON.stringify([city,deferredQuery,filters,interval,anchor,reverse,basis,activeSpan,custom]),[city,deferredQuery,filters,interval,anchor,reverse,basis,activeSpan,custom])
+ const feedKey=useMemo(()=>JSON.stringify([city,deferredQuery,filters,interval,anchor,reverse,basis,activeSpan,custom,scope]),[city,deferredQuery,filters,interval,anchor,reverse,basis,activeSpan,custom,scope])
  const highlighted=detail?cityKey(detail.place):hot
  const bright=useMemo(()=>{
    if(position!==COUNT)return new Set(shown.filter(p=>p.time>=edges[position-1]).map(p=>cityKey(p.place)))
@@ -311,7 +324,7 @@ export default function Terminal(){
 
  useEffect(()=>{if(city&&!selected&&!opening)pick('')},[city,selected,opening])
  const refreshText=last?'Last check '+clock(last)+' UTC':mode==='snapshot'?'Saved records':mode==='offline'?'Feed offline':'Connecting'
- return <main className={radar?'radar':intel?'intel':blogs?'blogs':expanded?'wide':''}>
+ return <ScopeContext.Provider value={scope}><main className={radar?'radar':intel?'intel':blogs?'blogs':expanded?'wide':''}>
   <header className="top">
    <div className="brand"><img src="./favicon.svg" width="32" height="32" alt=""/>EPICENTERS</div>
    <nav className="sections" aria-label="Explore">
@@ -333,7 +346,8 @@ export default function Terminal(){
     <button aria-label="About Epicenters" title="About and shortcuts (?)" onClick={()=>help(true)}><CircleHelp size={20}/></button>
    </div>}
   </header>
-  {radar ? <Radar query={radarQuery} setQuery={queryRadar} id={topicId}/> : intel ? <Intelligence papers={papers} query={intelQuery} onQuery={setIntelQuery}/> : blogs ? <Blogs query={blogQuery} clearQuery={()=>setBlogQuery('')}/> : <>
+  {!blogs&&<ScopeBar change={changeScope} aggregate={intel||radar}/>}
+  {radar ? <Radar query={radarQuery} setQuery={queryRadar} id={topicId}/> : intel ? <Intelligence papers={journalPapers} query={intelQuery} onQuery={setIntelQuery}/> : blogs ? <Blogs query={blogQuery} clearQuery={()=>setBlogQuery('')}/> : <>
   <div className="workspace">
    <section className="mapcol">
     <div className="toolbar">
@@ -375,7 +389,7 @@ export default function Terminal(){
     </div>
     <Feed basis={basis} rows={rows} resetKey={feedKey} saved={saved} hover={hover} hidden={!!detail} fine={tick<1000} highlight={highlight} select={selectPaper}
       empty={<div className="empty"><SearchX/><h3>{opening?'Loading research…':newest?'No matching papers':busy?'Loading research…':'Feed unavailable'}</h3>
-       {!opening&&<button onClick={newest?resetAll:()=>refresh.current()}>{newest?'Clear filters':'Try again'}</button>}</div>}/>
+       {!opening&&(scope.selected&&!windowed.length&&unfiltered.length?<button onClick={()=>changeScope({...scope,selected:false})}>Include other venues</button>:<button onClick={newest?resetAll:()=>refresh.current()}>{newest?'Clear filters':'Try again'}</button>)}</div>}/>
     {detail&&<PaperView marked={saved.has(detail.doi)} bookmark={()=>bookmark(detail)} paper={detail} close={()=>{show(null);highlight('')}}/>}
    </section>
   </div>
@@ -390,5 +404,5 @@ export default function Terminal(){
   {history&&!older&&!opening&&<HistoryDialog close={()=>openHistory(false)} show={showHistory} load={(a,b)=>{showHistory(a,b+1);refresh.current(a,b)}} first={papers.at(-1)?.time||0} last={papers[0]?.time||0} count={papers.length} busy={busy}/>}
   {helps&&<Help close={()=>help(false)}/>}
   </>}
- </main>
+ </main></ScopeContext.Provider>
 }

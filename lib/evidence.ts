@@ -1,6 +1,6 @@
 import type {Period} from './radar'
 export type Work={
-  title:string,doi:string,date:string,by:string,authors:string[],institutes:[string,string,string][]
+  journal?:string,title:string,doi:string,date:string,by:string,authors:string[],institutes:[string,string,string][]
 }
 export type Cluster={label:string,prior:number[],recent:number[],labs:number}
 export type Evidence={prior:Work[],recent:Work[],clusters:Cluster[]}
@@ -19,7 +19,7 @@ export function breadth(works:Work[]):Batch{
     labs.size<3?'Few affiliations':largest>=.8?'One DOI prefix dominates':'Broad sample'
   return {dates:byDay.size,peakDay,share,largest,label,orgs:labs.size}
 }
-type Raw={title:string,doi:string,publication_date:string,authorships:{
+type Raw={title:string,doi:string,publication_date:string,primary_location?:{source?:{display_name?:string,type?:string}},authorships:{
   author?:{id:string,display_name:string},institutions?:{id:string,display_name:string,country_code?:string}[]
 }[]}
 
@@ -27,7 +27,7 @@ export function evidenceParams(id:string,[from,to]:Period){
   if(!/^T\d+$/.test(id))throw Error('Invalid topic')
   return {
     filter:'type:article|preprint,is_retracted:false,has_doi:true,primary_topic.id:'+id+',from_publication_date:'+from+',to_publication_date:'+to,
-    select:'title,doi,publication_date,authorships',sample:100,seed:31,per_page:100
+    select:'title,doi,publication_date,authorships,primary_location',sample:100,seed:31,per_page:100
   }
 }
 export function normalizeSample(data:{results:Raw[]},[from,to]:Period){
@@ -47,7 +47,8 @@ export function normalizeSample(data:{results:Raw[]},[from,to]:Period){
       }
     }
     const doi=w.doi.toLowerCase()
-    articles.set(doi,{title:w.title.replace(/<[^>]*>/g,' ').replace(/\s+/g,' ').trim().slice(0,400),doi:w.doi,
+    const source=w.primary_location?.source
+    articles.set(doi,{journal:source?.type==='journal'?source.display_name:undefined,title:w.title.replace(/<[^>]*>/g,' ').replace(/\s+/g,' ').trim().slice(0,400),doi:w.doi,
       date:w.publication_date,by:w.authorships?.[0]?.author?.display_name||'',
       authors:[...authors],institutes:[...institutions.values()]})
   }

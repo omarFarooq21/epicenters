@@ -134,7 +134,7 @@ function EvidencePanel({sample,atlas,cluster,pick}:{sample:Evidence,atlas:Index,
 
 function PaperLink({w}:{w:Work}){
   return <div className="r-work"><a href={/^https:\/\/doi\.org\/10\.\d+\//i.test(w.doi)?w.doi:undefined} {...ext}>{w.title}</a>
-    <small>{shortDate(w.date)} · {w.by||'Author unavailable'}{w.authors.length>1?' et al.':''}{w.institutes[0]?' · '+w.institutes[0][1]:''}</small></div>
+    <small>{shortDate(w.date)} · {w.journal&&w.journal+' · '}{w.by||'Author unavailable'}{w.authors.length>1?' et al.':''}{w.institutes[0]?' · '+w.institutes[0][1]:''}</small></div>
 }
 
 function OtherSources({row,edition,stories,sample,cluster}:{row:Row,edition?:Edition,stories:Source[],sample?:Evidence,cluster:string}){
@@ -168,7 +168,7 @@ function Inspect({atlas,row,watched,toggle,disabled,edition,stories,cluster,pick
     <div className="r-status"><b className={row.reading.flag?'r-green':''}>{row.reading.flag?'Growth signal':row.reading.eligible?'Below threshold':'Limited data'}</b>
       <a href={'https://openalex.org/'+row.id} {...ext}>OpenAlex {row.id}</a></div>
     <HistoryChart atlas={atlas} row={row}/>
-    {saved?<EvidencePanel key={row.id+cluster} sample={saved} cluster={cluster} pick={pick} atlas={atlas}/>:
+    {saved&&saved.prior.length+saved.recent.length===0?<p className="r-warn">No sampled papers match these publication filters. Turn off Selected journals only to broaden the sample.</p>:saved?<EvidencePanel key={row.id+cluster} sample={saved} cluster={cluster} pick={pick} atlas={atlas}/>:
       <p role="status">{failed?<>The paper sample is unavailable. <button className="r-link" onClick={retry}>Retry</button></>:'Checking affiliations and title clusters…'}</p>}
     <OtherSources row={row} edition={edition} stories={stories} sample={saved} cluster={cluster}/>
   </>

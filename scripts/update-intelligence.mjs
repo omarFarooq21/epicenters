@@ -77,7 +77,7 @@ async function papers(topic,from,to) {
   const url=new URL('https://api.openalex.org/works')
   url.search=new URLSearchParams({
     filter:'title.search:"'+topic+'",from_publication_date:'+from+',to_publication_date:'+to,
-    select:'title,doi,id,publication_date,authorships,abstract_inverted_index',
+    select:'title,doi,id,publication_date,authorships,abstract_inverted_index,primary_location',
     per_page:'28',sort:'relevance_score:desc'
   })
   const data=await json(url)
@@ -94,7 +94,7 @@ async function papers(topic,from,to) {
     const result=abstract.split(/(?<=[.!?])\s+/).find(s=>s.length>=50 && s.length<=280 &&
       /\b(we find|we found|results (show|suggest|indicate)|we show|we demonstrate|outperform\w*|limitations?|improv\w+ by)\b/i.test(s) && /[.!?]$/.test(s))
     const author=text(authors[0]?.author?.display_name,80)
-    rows.push({kind:'Paper',title:text(p.title,380),url:p.doi||p.id,date:p.publication_date,orgs,
+    rows.push({kind:'Paper',journal:p.primary_location?.source?.type==='journal'?p.primary_location.source.display_name:undefined,title:text(p.title,380),url:p.doi||p.id,date:p.publication_date,orgs,
       detail:[author+(author && authors.length>1?' et al.':''),orgs[0]].filter(Boolean).join(' · ')||'OpenAlex',
       context:result||''})
   }

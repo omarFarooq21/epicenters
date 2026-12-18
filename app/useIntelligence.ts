@@ -1,5 +1,8 @@
 'use client'
 import {useEffect,useMemo,useState} from 'react'
+import {scopeEdition} from '../lib/publication-scope'
+import {arxiv} from '../lib/venues'
+import {useScope} from './Scope'
 import {validEntry,type Snapshot} from '../lib/blogs'
 import {dedupe,readEdition,validWatch,type Edition,type Source,type Watch} from '../lib/signals'
 import {loadModel,searchIndex,type readModel} from '../lib/semantic'
@@ -56,7 +59,10 @@ export function useEdition(){
     document.addEventListener('visibilitychange',refresh)
     return ()=>{clearInterval(id);controller.abort();document.removeEventListener('visibilitychange',refresh)}
   },[cycle])
-  return {edition,stories,unavailable,blogsOffline,retry:()=>setCycle(n=>n+1)}
+  const scope=useScope()
+  const visible=useMemo(()=>edition&&scopeEdition(edition,scope),[scope,edition])
+  const articles=useMemo(()=>scope.hideArxiv?stories.filter(s=>!arxiv(s)):stories,[scope,stories])
+  return {edition:visible,stories:articles,unavailable,blogsOffline,retry:()=>setCycle(n=>n+1)}
 }
 
 function localList():Watch[]{

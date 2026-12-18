@@ -1,6 +1,6 @@
 export type Kind = 'Paper' | 'Article' | 'Repository'
 export type Source = {
-  title:string, url:string, kind:Kind, date:string, orgs:string[], detail:string,
+  journal?:string, title:string, url:string, kind:Kind, date:string, orgs:string[], detail:string,
   context:string, discussion?:string, stars?:number, points?:number, dateBasis?:string
 }
 export type Counts = [number,number] // previous fortnight, latest fortnight

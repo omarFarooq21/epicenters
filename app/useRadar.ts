@@ -1,5 +1,7 @@
 'use client'
-import {useEffect,useState} from 'react'
+import {useScope} from './Scope'
+import {scopeEvidence} from '../lib/publication-scope'
+import {useEffect,useMemo,useState} from 'react'
 import {backtest,checkAtlas,ranking,type Atlas,type Period} from '../lib/radar'
 import {breadth,discover,evidenceParams,normalizeSample,type Evidence} from '../lib/evidence'
 import {loadModel} from '../lib/semantic'
@@ -11,7 +13,7 @@ export function prepare(data:Snapshot){
   if(!Number.isFinite(Date.parse(data.generated)) || !data.samples)throw Error('Missing issue')
   const rows=ranking(data.topics).map(t=>{
     const sample=data.samples[t.id]
-    const quality=sample && breadth(sample.recent)
+    const quality=sample?breadth(sample.recent):undefined
     const group=quality?.label==='Broad sample'?0:quality?2:1
     return {...t,quality,group}
   })
@@ -60,7 +62,14 @@ export function useRadar(active=true){
     document.addEventListener('visibilitychange',check)
     return ()=>{subscribers.delete(render);clearInterval(timer);document.removeEventListener('visibilitychange',check)}
   },[active])
-  return {atlas:latest,offline,retry:()=>refresh(true)}
+  const scope=useScope(),current=latest
+  const atlas=useMemo(()=>{
+    if(!current)return
+    const samples=Object.fromEntries(Object.entries(current.samples).map(([id,s])=>[id,scopeEvidence(s,scope)]))
+    const rows=current.rows.map(row=>({...row,quality:samples[row.id]?breadth(samples[row.id].recent):undefined}))
+    return {...current,samples,rows}
+  },[current,scope])
+  return {atlas,offline,retry:()=>refresh(true)}
 }
 
 const cache=new Map<string,Evidence>()
@@ -75,7 +84,8 @@ async function sample(id:string,period:Period,signal:AbortSignal){
 export function useEvidence(atlas:Index,row:Row){
   const id=row.id
   const key=atlas.generated+id
-  const saved=atlas.samples[id]||cache.get(key)
+  const scope=useScope(),raw=cache.get(key)
+  const saved=useMemo(()=>atlas.samples[id]||(raw&&scopeEvidence(raw,scope)),[raw,scope,atlas,id])
   const [attempt,retry]=useState(0)
   const [failed,fail]=useState('')
   const [,redraw]=useState(0)

@@ -2,6 +2,10 @@
 
 Interactive world map and replay of newly registered scientific publications. The timeline groups actual Crossref DOI registration timestamps. These can lag publication, and typically resolve to seconds. Millisecond intervals show only the precision supplied by the source.
 
+## Publication filters
+
+The map, research feed, CSV and publication samples open with **Selected journals only** and **Hide arXiv** enabled. Click **List** for the curated set of journals. Matching uses normalized full titles and explicit aliases. Unknown titles and preprints are hidden in selected mode. This is an editorial list and cannot establish peer review of an individual paper. Turn off the journal restriction for other venues. Turn off both controls to include identifiable arXiv records. Your selection persists locally. The precomputed Radar and Intelligence counts still cover all source records.
+
 ## Working with the terminal
 
 * Both chart bars and automatic refresh default to five minutes. Choose another bar width in Activity, or set a custom interval from milliseconds to days. Refresh timing is independent. Use the footer selector to change it or switch to manual.

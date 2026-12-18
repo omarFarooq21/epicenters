@@ -5,4 +5,5 @@ import './app/globals.css'
 import './app/blogs.css'
 import './app/intelligence.css'
 import './app/radar.css'
+import './app/scope.css'
 createRoot(document.getElementById('root')!).render(<Terminal/>)
