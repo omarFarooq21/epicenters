@@ -18,7 +18,7 @@ The map, research feed, CSV and publication samples open with **Selected journal
 
 ## Breakout Radar
 
-[Explore the radar](https://omarfarooq21.github.io/epicenters/#radar) to compare publication growth across fields or examine [quantum computing](https://omarfarooq21.github.io/epicenters/#radar/T10682). The daily scan at 08:41 UTC counts works by OpenAlex primary topic. It uses twelve consecutive 90-day windows, leaves a 14-day indexing gap and shows ten complete calendar years separately. A flag requires at least 30 current works, growth of 10 works and 15% over the previous window, a 25% lift above a field-adjusted baseline from four previous windows and a three-noise-unit threshold. The retrospective check measures how often earlier flags stayed elevated for the next 90 days. Historical metadata can change. Flags are exploratory.
+[Explore the radar](https://epicenterslabs.com/#radar) to compare publication growth across fields or examine [quantum computing](https://epicenterslabs.com/#radar/T10682). The daily scan at 08:41 UTC counts works by OpenAlex primary topic. It uses twelve consecutive 90-day windows, leaves a 14-day indexing gap and shows ten complete calendar years separately. A flag requires at least 30 current works, growth of 10 works and 15% over the previous window, a 25% lift above a field-adjusted baseline from four previous windows and a three-noise-unit threshold. The retrospective check measures how often earlier flags stayed elevated for the next 90 days. Historical metadata can change. Flags are exploratory.
 
 The institutional breakdown and emerging phrases use up to 100 papers per window. Counts in the trend chart cover the full OpenAlex query. A daily snapshot on the `radar-data` branch contains precomputed samples for the highest ranked topics. Other samples load on demand. The interface displays the edition date when using the bundled copy. All three scheduled workflows require a public repository and use standard Ubuntu runners.
 
@@ -28,7 +28,7 @@ Choose registration, publication, first observation on this device or the most r
 
 ## Intelligence
 
-Visit [Intelligence](https://omarfarooq21.github.io/epicenters/#intelligence) to follow a topic, organization, domain or saved search. GitHub Pages stores watches in this browser. The in-app daily brief shows recent samples and comparisons for your watchlist. Clear a watch with the × button. The public site has no billing or email delivery.
+Visit [Intelligence](https://epicenterslabs.com/#intelligence) to follow a topic, organization, domain or saved search. GitHub Pages stores watches in this browser. The in-app daily brief shows recent samples and comparisons for your watchlist. Clear a watch with the × button. The public site has no billing or email delivery.
 
 The daily workflow is scheduled for 04:17 UTC. It publishes a small index to the separate `intelligence-data` branch. Thirty-five topics use OpenAlex title matches by publication date, GitHub non-fork creation by topic tag and distinct Hacker News links with 10+ points by submission date. Counts compare the last two complete 14-day periods. Two sources must each rise at least 25% and by 3 or more to at least 5 for an accelerating signal. Totals can move as sources catch up. Details and organization profiles use sampled records. Topic overlap alone does not establish a connection between a repository and a paper.
 
