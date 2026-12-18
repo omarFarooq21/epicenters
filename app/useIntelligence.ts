@@ -29,6 +29,9 @@ export function useEdition(){
       if(!res.ok)throw Error('Feed unavailable')
       return res.json() as Promise<T>
     }
+    fetch('./intelligence-seed.json',{signal}).then(r=>r.json()).then(data=>{
+      if(!signal.aborted)accept(readEdition(data as Edition))
+    }).catch(()=>{})
     function refresh(){
       if(document.hidden)return
       get<Edition>('intelligence-data/public/intelligence.json').then(data=>{

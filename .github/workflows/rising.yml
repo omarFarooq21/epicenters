@@ -11,7 +11,8 @@ concurrency:
   cancel-in-progress: false
 jobs:
   collect:
-    if: github.ref == 'refs/heads/main'
+    # Keep refresh jobs on free public-repository runners only.
+    if: github.ref == 'refs/heads/main' && github.event.repository.visibility == 'public'
     timeout-minutes: 8
     runs-on: ubuntu-latest
     steps:

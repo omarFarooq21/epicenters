@@ -3,17 +3,18 @@ import React,{memo,useLayoutEffect,useRef,useState} from 'react'
 import {Bookmark,MapPin} from 'lucide-react'
 import {cityKey,type Paper} from '../lib/research'
 import {clock} from '../lib/analytics'
+import {bases,type Basis} from '../lib/timeline'
 
 const dateFormat=new Intl.DateTimeFormat('en-GB',{day:'2-digit',month:'short',year:'numeric',timeZone:'UTC'})
 export const day=(value:number)=>dateFormat.format(value).toUpperCase()
-type Handlers={select:(paper:Paper)=>void,highlight:(city:string)=>void}
+type Handlers={basis:Basis,select:(paper:Paper)=>void,highlight:(city:string)=>void}
 type RowProps=Handlers&{paper:Paper,marked:boolean,hovered:boolean,fine:boolean,index:number,length:number}
-const Row=memo(function Row({paper:p,marked,hovered,fine,index,length,select,highlight}:RowProps){
+const Row=memo(function Row({basis,paper:p,marked,hovered,fine,index,length,select,highlight}:RowProps){
  const focus=()=>highlight(cityKey(p.place)),blur=()=>highlight('')
  return <button aria-posinset={index+1} aria-setsize={length} className={'item '+(hovered?'hovered':'')}
    onClick={()=>select(p)} onMouseEnter={focus} onMouseLeave={blur} onFocus={focus} onBlur={blur}>
    <div className="itemmeta">{marked&&<Bookmark size={13} fill="currentColor"/>}
-     <time dateTime={new Date(p.time).toISOString()} title={'DOI registered '+day(p.time)+' UTC'}>{clock(p.time,fine)}</time>
+     <time dateTime={new Date(p.time).toISOString().slice(0,basis==='published'?10:undefined)} title={bases[basis]+' '+day(p.time)+(basis==='published'?'':' UTC')}>{basis==='published'?day(p.time):clock(p.time,fine && p.time%1000!==0)}</time>
      <span className="loc"><MapPin size={13}/>{p.place[0]}, {p.place[1]}</span>
    </div>
    <div className="title">{p.title}</div>
@@ -21,7 +22,7 @@ const Row=memo(function Row({paper:p,marked,hovered,fine,index,length,select,hig
  </button>
 })
 type Props=Handlers&{rows:Paper[],saved:Set<string>,hover:string,fine:boolean,hidden:boolean,resetKey:string,empty:React.ReactNode}
-export default function Feed({rows,saved,hover,fine,hidden,resetKey,empty,select,highlight}:Props){
+export default function Feed({basis,rows,saved,hover,fine,hidden,resetKey,empty,select,highlight}:Props){
  const panel=useRef<HTMLDivElement>(null)
  const [size,measure]=useState({height:720,row:118})
  const [offset,setOffset]=useState(0)
@@ -53,7 +54,7 @@ export default function Feed({rows,saved,hover,fine,hidden,resetKey,empty,select
  return <div ref={panel} className="items" style={hidden?{display:'none'}:undefined}
    onScroll={e=>setOffset(Math.floor(e.currentTarget.scrollTop/size.row))}>
    {populated?<div style={{paddingTop:first*size.row,paddingBottom:(rows.length-end)*size.row}}>
-     {rows.slice(first,end).map((paper,i)=><Row key={paper.doi} paper={paper} index={i+first} length={rows.length}
+     {rows.slice(first,end).map((paper,i)=><Row basis={basis} key={paper.doi} paper={paper} index={i+first} length={rows.length}
        marked={saved.has(paper.doi)} hovered={!!hover&&hover===cityKey(paper.place)}
        fine={fine} select={select} highlight={highlight}/>)}
    </div>:empty}

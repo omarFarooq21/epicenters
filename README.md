@@ -10,11 +10,21 @@ Interactive world map and replay of newly registered scientific publications. Th
 * The time controls jump to adjacent records, scrub through registrations, and change playback speed. History retrieves older UTC ranges. All displays the full loaded archive. The map shows the currently visible interval.
 * Keyboard shortcuts include / for search, F for expanded map, Space to pause and Escape to clear a selection.
 
+## Breakout Radar
+
+[Explore the radar](https://omarfarooq21.github.io/epicenters/#radar) to compare publication growth across fields or examine [quantum computing](https://omarfarooq21.github.io/epicenters/#radar/T10682). The daily scan at 08:41 UTC counts works by OpenAlex primary topic. It uses twelve consecutive 90-day windows, leaves a 14-day indexing gap and shows ten complete calendar years separately. A flag requires at least 30 current works, growth of 10 works and 15% over the previous window, a 25% lift above a field-adjusted baseline from four previous windows and a three-noise-unit threshold. The retrospective check measures how often earlier flags stayed elevated for the next 90 days. Historical metadata can change. Flags are exploratory.
+
+The institutional breakdown and emerging phrases use up to 100 papers per window. Counts in the trend chart cover the full OpenAlex query. A daily snapshot on the `radar-data` branch contains precomputed samples for the highest ranked topics. Other samples load on demand. The interface displays the edition date when using the bundled copy. All three scheduled workflows require a public repository and use standard Ubuntu runners.
+
+## Time controls
+
+Choose registration, publication, first observation on this device or the most recent metadata deposit reported by Crossref. Publication dates need a full year, month and day and support daily or coarser bins. The date selection excludes records that lack that timestamp. Intervals include their starting instant and exclude their ending instant in UTC. All loaded covers the local archive, which can have gaps. History requests use DOI registration dates.
+
 ## Intelligence
 
 Visit [Intelligence](https://omarfarooq21.github.io/epicenters/#intelligence) to follow a topic, organization, domain or saved search. GitHub Pages stores watches in this browser. The in-app daily brief shows recent samples and comparisons for your watchlist. Clear a watch with the × button. The public site has no billing or email delivery.
 
-The daily workflow is scheduled for 04:17 UTC. It publishes a small index to the separate `intelligence-data` branch. Twelve topics use OpenAlex title matches by publication date, GitHub non-fork creation by topic tag and distinct Hacker News links with 10+ points by submission date. Counts compare the last two complete 14-day periods. Two sources must each rise at least 25% and by 3 or more to at least 5 for an accelerating signal. Totals can move as sources catch up. Details and organization profiles use sampled records. Topic overlap alone does not establish a connection between a repository and a paper.
+The daily workflow is scheduled for 04:17 UTC. It publishes a small index to the separate `intelligence-data` branch. Thirty-five topics use OpenAlex title matches by publication date, GitHub non-fork creation by topic tag and distinct Hacker News links with 10+ points by submission date. Counts compare the last two complete 14-day periods. Two sources must each rise at least 25% and by 3 or more to at least 5 for an accelerating signal. Totals can move as sources catch up. Details and organization profiles use sampled records. Topic overlap alone does not establish a connection between a repository and a paper.
 
 Search downloads quantized weights from [Potion Base 8M](https://huggingface.co/minishlab/potion-base-8M) on demand. See [the bundled MIT license](public/potion8-license.txt). Local 256-dimensional mean embeddings supplement text matches across that sample, recent blog activity and up to 5,000 loaded Crossref records. If the weights cannot be loaded, keyword search remains available.
 

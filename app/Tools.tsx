@@ -74,7 +74,7 @@ export function FilterDialog({filters,q,records,apply,close,saved}:{filters:Filt
    <div className="actions"><button onClick={()=>{set(empty);edit('');rename('')}}><Trash2 size={15}/>Clear all</button><button className="primary" disabled={bad} onClick={()=>apply(f,query)}>Show {count.toLocaleString('en-US')} papers</button></div>
  </Popup>
 }
-export function Intervals({tick,change}:{tick:number,change:(n:number)=>void}){
+export function Intervals({tick,change,label}:{tick:number,change:(n:number)=>void,label?:string}){
  const [open,toggle]=useState(false),[amount,setAmount]=useState('5'),[unit,setUnit]=useState(60000)
  const host=useRef<HTMLDivElement>(null)
  const choose=(n:number)=>{change(n);toggle(false)}
@@ -86,7 +86,7 @@ export function Intervals({tick,change}:{tick:number,change:(n:number)=>void}){
  },[open])
  const value=Number(amount)*unit
  return <div ref={host} className="intervals">
-   <button className="chooseinterval" aria-label={'Chart interval '+duration(tick)} aria-expanded={open} onClick={()=>toggle(!open)}>{duration(tick)}<ChevronDown size={14}/></button>
+   <button className="chooseinterval" aria-label={'Chart interval '+(label||duration(tick))} aria-expanded={open} onClick={()=>toggle(!open)}>{label||duration(tick)}<ChevronDown size={14}/></button>
    {open&&<div className="intervalmenu">
     <strong>Chart interval</strong>
     {[...intervalSets].reverse().map(g=><div key={g.label}><small>{g.label}</small>
@@ -100,7 +100,7 @@ export function Intervals({tick,change}:{tick:number,change:(n:number)=>void}){
    </div>}
  </div>
 }
-export function HistoryDialog({close,load,first,last,count,busy}:{close:()=>void,load:(a:number,b:number)=>void,first:number,last:number,count:number,busy:boolean}){
+export function HistoryDialog({close,load,show,first,last,count,busy}:{close:()=>void,show:(a:number,b:number)=>void,load:(a:number,b:number)=>void,first:number,last:number,count:number,busy:boolean}){
  const stamp=(n:number)=>new Date(n||Date.now()).toISOString().slice(0,16)
  const [from,start]=useState(stamp((first||Date.now())-6*HOUR)),[until,end]=useState(stamp(first))
  const utc=(s:string)=>Date.parse(s+':00Z')
@@ -111,7 +111,7 @@ export function HistoryDialog({close,load,first,last,count,busy}:{close:()=>void
    <label>From (UTC)<input type="datetime-local" value={from} max={stamp(Date.now())} onChange={e=>start(e.target.value)}/></label>
    <label>Through (UTC)<input type="datetime-local" value={until} max={stamp(Date.now())} onChange={e=>end(e.target.value)}/></label>
   </div>
-  <p>Load a specific period from Crossref. Long ranges can require many requests. You can stop at any time and keep the records already retrieved.</p>
-  <div className="actions"><button onClick={close}>Cancel</button><button className="primary" disabled={busy||!(a>0&&b>=a)} onClick={()=>load(a,b)}>{busy?'Sync in progress':'Load history'}</button></div>
+  <p>Both minutes are included. Show only registrations already on this device or retrieve the selected interval from Crossref. A long download can require many pages. Stop at any time to keep partial results.</p>
+  <div className="actions"><button disabled={!(a>0&&b>=a)} onClick={()=>show(a,b+1)}>Show loaded</button><button className="primary" disabled={busy||!(a>0&&b>=a)} onClick={()=>load(a,b)}>{busy?'Sync in progress':'Load and show'}</button></div>
  </Popup>
 }

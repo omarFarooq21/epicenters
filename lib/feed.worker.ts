@@ -26,6 +26,25 @@ async function asset<T>(name:string,signal:AbortSignal){
 // An older tab may keep the pre-index database open. Keep the feed usable
 // during that upgrade, then restore recent rows and flush writes automatically.
 const pending=new Map<string,Paper>()
+const firstSeen=new Map<string,number>()
+function rememberSightings(rows:Paper[]){
+ for(const p of rows)if(p.discovered)firstSeen.set(p.doi.toLowerCase(),p.discovered)
+}
+async function stampObservations(rows:Paper[],history:boolean){
+ const observed=Date.now()
+ if(db&&history){
+   try{
+     const store=db.transaction('papers').objectStore('papers')
+     const known=await Promise.all(rows.filter(p=>!firstSeen.has(p.doi.toLowerCase())).map(p=>result<Paper|undefined>(store.get(p.doi))))
+     rememberSightings(known.filter((p):p is Paper=>!!p))
+   }catch{localOnly()}
+ }
+ for(const p of rows){
+   const key=p.doi.toLowerCase()
+   p.discovered=firstSeen.get(key)??observed
+   firstSeen.set(key,p.discovered)
+ }
+}
 let upgrading=false
 function database():Promise<IDBDatabase|undefined>{
  return new Promise((ok,fail)=>{
@@ -105,6 +124,7 @@ async function resume(conn:IDBDatabase){
    const {rows,older}=await recentRows()
    latestRecord=Math.max(latestRecord,rows[0]?.time||0)
    oldest=rows.at(-1)?.time||oldest
+   rememberSightings(rows)
    send({type:'restored',rows,older})
  }catch{localOnly()}
 }
@@ -139,11 +159,13 @@ async function init(config:Extract<RequestMessage,{type:'init'}>){
  }
  latestRecord=Math.max(latestRecord,rows[0]?.time||0)
  oldest=rows.at(-1)?.time||0
+ rememberSightings(rows)
  send({type:'ready',rows,last,older})
 }
 async function expand(){
  try{
    const rows:Paper[]=db&&oldest?await result(byTime().getAll(IDBKeyRange.upperBound(oldest,true))):[]
+   rememberSightings(rows)
    send({type:'past',rows:rows.reverse()})
  }catch{
    send({type:'warning',notice:'Could not read earlier records from this device.'})
@@ -187,6 +209,7 @@ async function load(from?:number,until?:number){
          if(p&&p.time>=start&&p.time<=end)rows.push(p)
        }catch{/* Skip a malformed source record. */}
      }
+     await stampObservations(rows,history)
      count+=raw.length
      matches+=rows.length
      signal.throwIfAborted()

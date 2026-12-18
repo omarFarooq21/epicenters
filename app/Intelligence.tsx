@@ -3,6 +3,8 @@ import React,{useEffect,useMemo,useRef,useState} from 'react'
 import {ArrowUpRight,BookOpen,Building2,Check,ChevronRight,Code2,Newspaper,Plus,Radio,Star,TrendingUp,X} from 'lucide-react'
 import type {Paper} from '../lib/research'
 import {change,dedupe,directory,highlights,momentum,type Kind,type Series,type Source,type Watch} from '../lib/signals'
+import {useRadar} from './useRadar'
+import {radarId,number,percent,periodLabel} from '../lib/radar'
 import {accountSync,useEdition,useSearch,useWatches} from './useIntelligence'
 
 const external={target:'_blank',rel:'noopener noreferrer'}
@@ -38,7 +40,7 @@ function Entry({row,open}:{row:Source,open:(w:Watch)=>void}){
     </div>
     <a className="i-title" href={row.url} {...external}>{row.title}<ArrowUpRight size={15}/></a>
     {row.context&&<p>{row.kind==='Paper'?'From the abstract · ':''}{row.context}</p>}
-    <div className="i-detail">{row.detail.replace('· 1 stars','· 1 star')}</div>
+    <div className="i-detail">{row.detail.replace(/\b1 stars\b/,'1 star')}</div>
     {!!row.orgs.length && <div className="i-chips">{row.orgs.map(value=>
       <button key={value} onClick={()=>open({kind:'organization',value})}>{value}</button>
     )}</div>}
@@ -61,6 +63,10 @@ function Results({rows,open}:{rows:Source[],open:(w:Watch)=>void}){
 export default function Intelligence({papers,query,onQuery}:Props){
   const {edition,stories,unavailable,blogsOffline,retry}=useEdition()
   const watches=useWatches()
+  const resolveRadar=(w:Watch)=>w.kind==='topic'?radarId(w.value):undefined
+  const {atlas}=useRadar(watches.watches.some(resolveRadar))
+  const radarTopic=(w:Watch)=>atlas?.rows.find(t=>t.id===resolveRadar(w))
+  const watchLabel=(w:Watch)=>resolveRadar(w)?radarTopic(w)?.name||w.value:w.value
   const [section,select]=useState<Section>('Daily brief')
   const [selected,setSelected]=useState<Watch>()
   const [filter,setFilter]=useState('')
@@ -84,6 +90,7 @@ export default function Intelligence({papers,query,onQuery}:Props){
     return (rows||[]).slice().sort((a,b)=>b.date.localeCompare(a.date))
   }
   function open(w?:Watch){
+    if(w && resolveRadar(w)){location.hash='radar/'+resolveRadar(w);return}
     if(w?.kind==='search')onQuery(w.value)
     else {onQuery('');setSelected(w)}
     scroll.current?.scrollTo(0,0)
@@ -113,14 +120,14 @@ export default function Intelligence({papers,query,onQuery}:Props){
       <div className="i-watches">
         <h2><Star size={15}/> Watchlist <span>{watches.watches.length}</span></h2>
         <div className="i-saved">{watches.watches.map(w=><div key={watchID(w)}>
-          <button aria-pressed={!!focus&&watchID(w)===watchID(focus)} onClick={()=>open(w)}><small>{w.kind}</small>{w.value}</button>
-          <button disabled={watches.pending} aria-label={'Remove '+w.value} onClick={()=>watches.toggle(w,false)}><X size={14}/></button>
+          <button aria-pressed={!!focus&&watchID(w)===watchID(focus)} onClick={()=>open(w)}><small>{w.kind}</small>{watchLabel(w)}</button>
+          <button disabled={watches.pending} aria-label={'Remove '+watchLabel(w)} onClick={()=>watches.toggle(w,false)}><X size={14}/></button>
         </div>)}</div>
         {!watches.watches.length&&!watches.failed&&<p>Follow a topic, organization or search to build your daily brief.</p>}
         {watches.failed?<p role="status">Couldn’t sync watches. <button onClick={watches.retry}>Retry</button></p>:
           <p>{accountSync?'Synced to your account':'Saved in this browser'}</p>}
       </div>
-      <div className="i-topics"><h2>Tracked topics</h2>{edition?.signals.map(s=><button key={s.tag}
+      <div className="i-topics"><h2>Tracked topics</h2><a href="#radar" className="r-link">Explore Breakout Radar</a>{edition?.signals.map(s=><button key={s.tag}
         aria-current={current===s?'page':undefined} onClick={()=>open({kind:'topic',value:s.topic})}>{s.topic}<ChevronRight size={14}/></button>)}</div>
     </aside>
     <div ref={scroll} className="i-scroll"><div className="i-content">
@@ -160,6 +167,13 @@ export default function Intelligence({papers,query,onQuery}:Props){
           <button className="i-action" onClick={()=>select('Trends')}>All trends <ChevronRight size={15}/></button></div>
         <p className="i-muted">{watches.watches.length?'Your watchlist':'Highlights across '+signals.length+' topics'}{edition?' · '+range:''}</p>
         {brief.map(w=>{
+          const id=resolveRadar(w),t=id?radarTopic(w):undefined
+          if(id)return <div className="i-brief" key={watchID(w)}>
+            <div className="i-row"><button className="i-open" onClick={()=>open(w)}>{watchLabel(w)}</button>{follow(w)}</div>
+            {t&&atlas?<><p className="i-tag">Breakout Radar · {periodLabel(atlas.windows[11])}</p>
+              <p className="i-muted">{number(t.reading.current)} works · {percent(t.reading.growth)} vs previous 90 days · {t.reading.flag?'Growth signal':'Below threshold'}</p>
+              <a className="r-link" href={'#radar/'+id}>Review history and affiliations</a></>:<a href={'#radar/'+id} className="r-link">Review topic in Radar</a>}
+          </div>
           const s=signalFor(w)
           const rows=matches(w)
           const picks=w.kind==='search'?rows.slice(0,3):highlights(rows)
