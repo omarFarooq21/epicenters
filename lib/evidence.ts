@@ -1,10 +1,10 @@
-import type {Period} from './radar'
+import type {Period,Ranked} from './radar'
 export type Work={
   journal?:string,title:string,doi:string,date:string,by:string,authors:string[],institutes:[string,string,string][]
 }
 export type Cluster={label:string,prior:number[],recent:number[],labs:number}
 export type Evidence={prior:Work[],recent:Work[],clusters:Cluster[]}
-export type Batch={dates:number,peakDay:number,share:number,largest:number,label:string,orgs:number}
+export type Batch={dates:number,peakDay:number,share:number,largest:number,label:string,orgs:number,size:number,repositoryCount:number}
 export function breadth(works:Work[]):Batch{
   const {labs}=summarize(works)
   const byDay=new Map<string,number>(),prefix=new Map<string,number>()
@@ -17,8 +17,22 @@ export function breadth(works:Work[]):Batch{
   const largest=Math.max(0,...prefix.values())/Math.max(1,works.length)
   const label=works.length<20?'Small sample':share>=.25 || byDay.size<8?'Date concentration':
     labs.size<3?'Few affiliations':largest>=.8?'One DOI prefix dominates':'Broad sample'
-  return {dates:byDay.size,peakDay,share,largest,label,orgs:labs.size}
+  // These prefixes identify two common repositories, not all preprints.
+  const repositoryCount=(prefix.get('10.48550')||0)+(prefix.get('10.5281')||0)
+  return {dates:byDay.size,peakDay,share,largest,label,orgs:labs.size,size:works.length,repositoryCount}
 }
+// Publication filters only affect the paper list. Rank using the same full
+// samples in the terminal and MCP so subset selection cannot manufacture a signal.
+export function prioritize(ranked:Ranked[],samples:Record<string,Evidence>){
+  return ranked.map(t=>{
+    const sample=samples[t.id]
+    const quality=sample?breadth(sample.recent):undefined
+    const group=quality?.label==='Broad sample'?0:quality?2:1
+    return {...t,quality,group}
+  }).sort((a,b)=>Number(b.reading.sustained)-Number(a.reading.sustained) ||
+    Number(b.reading.flag)-Number(a.reading.flag) || (a.reading.flag?a.group-b.group:0))
+}
+
 type Raw={title:string,doi:string,publication_date:string,primary_location?:{source?:{display_name?:string,type?:string}},authorships:{
   author?:{id:string,display_name:string},institutions?:{id:string,display_name:string,country_code?:string}[]
 }[]}

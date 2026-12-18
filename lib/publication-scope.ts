@@ -2,7 +2,7 @@ import type {Scope,SourceInfo} from './venues'
 import {accepts,arxiv} from './venues'
 import {known} from './selected-dois'
 import type {Evidence,Work} from './evidence'
-import type {Edition} from './signals'
+import {assessMomentum,type Edition} from './signals'
 export function applyVenue<T extends SourceInfo>(r:T):T&{journal?:string}{
   if(r.journal)return r
   let id=(r.doi||r.url||'').replace(/^https?:\/\/(?:dx\.)?doi\.org\//i,'').toLowerCase()
@@ -10,8 +10,9 @@ export function applyVenue<T extends SourceInfo>(r:T):T&{journal?:string}{
   const journal=Object.hasOwn(known,id)?known[id]:undefined
   return journal?{...r,journal}:r
 }
-export function scopeEdition(data:Edition,scope:Scope):Edition{
-  const signals=data.signals.map(t=>({...t,items:t.items.map(applyVenue).filter(r=>r.kind==='Paper'?accepts(r,scope):!scope.hideArxiv||!arxiv(r))}))
+export function scopeEdition(data:Edition,scope:Scope){
+  const signals=data.signals.map(t=>({...t,assessment:assessMomentum(t,data.middle),
+    items:t.items.map(applyVenue).filter(r=>r.kind==='Paper'?accepts(r,scope):!scope.hideArxiv||!arxiv(r))}))
   return {...data,signals}
 }
 export function scopeEvidence(s:Evidence,scope:Scope):Evidence{

@@ -2,9 +2,9 @@
 import React,{useEffect,useMemo,useRef,useState} from 'react'
 import {ArrowUpRight,BookOpen,Building2,Check,ChevronRight,Code2,Newspaper,Plus,Radio,Star,TrendingUp,X} from 'lucide-react'
 import type {Paper} from '../lib/research'
-import {change,dedupe,directory,highlights,momentum,type Kind,type Series,type Source,type Watch} from '../lib/signals'
+import {change,compareMomentum,dedupe,directory,highlights,type Kind,type Momentum,type Source,type Watch} from '../lib/signals'
 import {useRadar} from './useRadar'
-import {radarId,number,percent,periodLabel} from '../lib/radar'
+import {radarId,number,percent,periodLabel,signalLabel} from '../lib/radar'
 import {accountSync,useEdition,useSearch,useWatches} from './useIntelligence'
 
 const external={target:'_blank',rel:'noopener noreferrer'}
@@ -17,16 +17,14 @@ const tabs=[Radio,TrendingUp,Building2]
 type Section=typeof sections[number]
 type Props={papers:Paper[],query:string,onQuery:(s:string)=>void}
 const dateLabel=(date:string)=>new Date(date+'T00:00:00Z').toLocaleDateString('en-GB',{day:'numeric',month:'short',timeZone:'UTC'})
-const rank=['Accelerating','One source rising','Mixed or steady','Low volume','Limited data']
 const watchID=(w:Watch)=>w.kind+'|'+w.value.toLowerCase()
-const streams=[['papers','Research'],['repos','GitHub'],['articles','HN links']] as const
+const streams={papers:'Research',repos:'GitHub',articles:'HN links'}
 
-function Measures({counts}:{counts:Series}){
-  return <div className="i-measures">{streams.map(([key,name])=>{
-    const c=counts[key]
-    return <div key={key}><small>{name}</small>
+function Measures({assessment}:{assessment:Momentum}){
+  return <div className="i-measures">{assessment.sources.map(({source,counts:c,rising,reason,review})=>{
+    return <div key={source} title={reason}><small>{streams[source]}</small>
       <span>{c?c[0].toLocaleString()+' → '+c[1].toLocaleString():'—'}</span>
-      <em data-up={c && c[1]>c[0]}>{change(c)}</em>
+      <em data-up={rising}>{change(c)}{review?' · Review':''}</em>
     </div>
   })}</div>
 }
@@ -79,8 +77,7 @@ export default function Intelligence({papers,query,onQuery}:Props){
   const sorted=useMemo(()=>Array.from(profiles.keys()).sort((a,b)=>profiles.get(b)!.length-profiles.get(a)!.length||a.localeCompare(b)),[profiles])
   const names=sorted.filter(n=>n.toLowerCase().includes(filter.toLowerCase().trim()))
   const {index,mode}=useSearch(!!q || watches.watches.some(w=>w.kind==='search'),samples,stories,papers)
-  const signals=useMemo(()=>(edition?.signals||[]).slice().sort((a,b)=>
-    rank.indexOf(momentum(a.counts))-rank.indexOf(momentum(b.counts))),[edition])
+  const signals=useMemo(()=>(edition?.signals||[]).slice().sort(compareMomentum),[edition])
   const signalFor=(w:Watch)=>w.kind==='topic'?signals.find(s=>s.topic===w.value):undefined
   const current=focus && signalFor(focus)
   const brief:Watch[]=watches.watches.length?watches.watches:signals.slice(0,3).map(s=>({kind:'topic',value:s.topic}))
@@ -134,13 +131,18 @@ export default function Intelligence({papers,query,onQuery}:Props){
       <div className="i-kicker"><span>Epicenters / Intelligence</span>
         {edition&&<time>Updated {edition.generated.slice(0,10)} · {edition.generated.slice(11,16)} UTC</time>}</div>
       {unavailable&&<p className="i-warning" role="status">{edition?'Showing a saved edition.':'Daily edition unavailable.'} <button onClick={retry}>Retry</button></p>}
+      {edition && !unavailable && Date.now()-Date.parse(edition.generated)>48*3600000&&
+        <p className="i-warning" role="status">This edition is over two days old. <button onClick={retry}>Check for updates</button></p>}
       {edition && !!edition.failures.length&&<p className="i-warning">Partial data · {edition.failures.length} source requests failed. Missing comparisons are marked unavailable.</p>}
       {!edition && !unavailable && <p className="i-muted">Loading the daily edition…</p>}
       {focus?<section>
         <button className="i-back" onClick={()=>open()}>← {section}</button>
         <div className="i-row"><h1>{focus.value}</h1>{follow(focus)}</div>
-        {current&&<><p className="i-muted">{momentum(current.counts)} · {range}</p>
-          <Measures counts={current.counts}/><p className="i-muted">Selected results by topic · GitHub tag #{current.tag}. Code and papers are collected independently.</p></>}
+        {current&&<><p className="i-muted">{current.assessment.label} · {range}</p>
+          <Measures assessment={current.assessment}/>
+          <ul className="i-muted">{current.assessment.sources.map(s=>
+            <li key={s.source}><b>{streams[s.source]}</b> · {s.reason}</li>)}</ul>
+          <p className="i-muted">Counts cover all venues. Publication filters apply to the examples below. GitHub tag #{current.tag}.</p></>}
         {focus.kind==='organization'&&<><p className="i-muted">Sampled affiliations, repository owners or publishing domains · last 28 complete days and recent blog activity</p>{related(focus)}</>}
         {focus.kind==='search'&&<p className="i-muted">{mode} · Up to 120 matches from tracked topics, Rising now and the latest 5,000 loaded registrations.</p>}
         {blogsOffline&&focus.kind!=='topic'&&<p className="i-warning">Rising now couldn’t refresh.</p>}
@@ -157,10 +159,10 @@ export default function Intelligence({papers,query,onQuery}:Props){
       </section>:section==='Trends'?<section>
         <h1>Topic trends</h1>
         <p className="i-muted">{range}</p>
-        <p className="i-muted">Accelerating means two or more sources grew by at least 25% and 3 items each, reaching at least 5 in the latest period.</p>
+        <p className="i-muted">Green changes pass the growth and sample checks. Open a topic to see why each source qualified or fell short. Counts include all venues.</p>
         {signals.map(s=><button key={s.tag} className="i-trend" onClick={()=>open({kind:'topic',value:s.topic})}>
-          <div><strong>{s.topic}</strong><small>{momentum(s.counts)}</small></div>
-          <Measures counts={s.counts}/><ChevronRight size={17}/>
+          <div><strong>{s.topic}</strong><small>{s.assessment.label}</small></div>
+          <Measures assessment={s.assessment}/><ChevronRight size={17}/>
         </button>)}
       </section>:<section>
         <div className="i-row"><h1>{watches.watches.length?'Your daily brief':'Daily brief'}</h1>
@@ -171,7 +173,7 @@ export default function Intelligence({papers,query,onQuery}:Props){
           if(id)return <div className="i-brief" key={watchID(w)}>
             <div className="i-row"><button className="i-open" onClick={()=>open(w)}>{watchLabel(w)}</button>{follow(w)}</div>
             {t&&atlas?<><p className="i-tag">Breakout Radar · {periodLabel(atlas.windows[11])}</p>
-              <p className="i-muted">{number(t.reading.current)} works · {percent(t.reading.growth)} vs previous 90 days · {t.reading.flag?'Growth signal':'Below threshold'}</p>
+              <p className="i-muted">{number(t.reading.current)} works · {percent(t.reading.growth)} vs previous 90 days · {signalLabel(t.reading)}</p>
               <a className="r-link" href={'#radar/'+id}>Review history and affiliations</a></>:<a href={'#radar/'+id} className="r-link">Review topic in Radar</a>}
           </div>
           const s=signalFor(w)
@@ -179,7 +181,7 @@ export default function Intelligence({papers,query,onQuery}:Props){
           const picks=w.kind==='search'?rows.slice(0,3):highlights(rows)
           return <div className="i-brief" key={watchID(w)}>
             <div className="i-row"><button className="i-open" onClick={()=>open(w)}>{w.value}<ChevronRight size={18}/></button>{follow(w)}</div>
-            {s?<><p className="i-tag">{momentum(s.counts)}</p><Measures counts={s.counts}/></>:
+            {s?<><p className="i-tag">{s.assessment.label} · All venues</p><Measures assessment={s.assessment}/></>:
               <p className="i-muted">{w.kind==='search'?mode:'Organization'} · {rows.length} sampled results</p>}
             {picks.map(row=><Entry key={row.url} row={row} open={open}/>)}
             {!picks.length && <p className="i-muted">No matches in this edition.</p>}
@@ -189,6 +191,9 @@ export default function Intelligence({papers,query,onQuery}:Props){
       </section>}
       <details className="i-method"><summary>About these numbers</summary>
         <p>Every day the index compares two complete 14-day periods. OpenAlex counts title matches by publication date, including preprints and datasets. GitHub counts new non-fork repositories by topic tag. Hacker News counts distinct linked stories matching a topic with 10 or more points by submission date. Recent publications may take longer to appear.</p>
+        <p>A rise requires at least 5 recent items, an increase of 25% and 3 items, and a gain of at least twice the square root of the two counts combined. This last check screens out small fluctuations. Two periods can show growth but cannot establish acceleration or predict what happens next.</p>
+        <p>We check the recent sample before applying publication filters. At least five items and half the sample must identify a first author, repository owner or publishing domain. If one accounts for half or more of the identified items, we flag the increase for review. Samples favor relevant papers, starred repositories and popular stories. They can overrepresent one contributor.</p>
+        <p>We need two available comparisons to label a trend. Topics with more qualifying rises appear first, with ties ranked by the weakest qualifying gain relative to count noise.</p>
         <p>Details are a sample. Research, code and discussions share a topic and may come from different teams. The map uses Crossref registration times and the first author affiliation we can locate. The optional <a {...external} href="./potion8-license.txt">Potion model</a> runs in this browser. Watchlist briefs update in the app.</p>
       </details>
     </div></div>

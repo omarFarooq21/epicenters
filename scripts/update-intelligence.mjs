@@ -94,7 +94,7 @@ async function papers(topic,from,to) {
     const result=abstract.split(/(?<=[.!?])\s+/).find(s=>s.length>=50 && s.length<=280 &&
       /\b(we find|we found|results (show|suggest|indicate)|we show|we demonstrate|outperform\w*|limitations?|improv\w+ by)\b/i.test(s) && /[.!?]$/.test(s))
     const author=text(authors[0]?.author?.display_name,80)
-    rows.push({kind:'Paper',journal:p.primary_location?.source?.type==='journal'?p.primary_location.source.display_name:undefined,title:text(p.title,380),url:p.doi||p.id,date:p.publication_date,orgs,
+    rows.push({kind:'Paper',firstAuthorId:authors[0]?.author?.id,journal:p.primary_location?.source?.type==='journal'?p.primary_location.source.display_name:undefined,title:text(p.title,380),url:p.doi||p.id,date:p.publication_date,orgs,
       detail:[author+(author && authors.length>1?' et al.':''),orgs[0]].filter(Boolean).join(' · ')||'OpenAlex',
       context:result||''})
   }
@@ -139,8 +139,12 @@ async function discussionLinks(){
     for(const story of hits){
       const link=cleanLink(story.url)
       if(!link || !story.title || /^(Ask|Launch|Show) HN:/i.test(story.title))continue
-      if((links.get(link.key)?.points||0)>=story.points)continue
-      links.set(link.key,{kind:'Article',date:date(story.discussed),title:text(story.title,340),url:link.url,
+      // Reposts within a fortnight count once. A more popular resubmission
+      // in the second fortnight must not erase the first period's activity.
+      const submitted=date(story.discussed)
+      const key=(submitted<middle?'earlier:':'later:')+link.key
+      if((links.get(key)?.points||0)>=story.points)continue
+      links.set(key,{kind:'Article',date:submitted,title:text(story.title,340),url:link.url,
         orgs:[link.domain],detail:link.domain+' · '+story.points+' HN points',context:'',
         points:story.points,discussion:'https://news.ycombinator.com/item?id='+story.id})
     }
