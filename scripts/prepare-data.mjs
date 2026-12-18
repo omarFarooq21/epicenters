@@ -1,15 +1,16 @@
 import {readFileSync,writeFileSync} from 'node:fs'
 import {gzipSync} from 'node:zlib'
 import {cityKey} from '../lib/research.ts'
-import {defaultInterval,histogram,windowFor} from '../lib/analytics.ts'
+import {accepts,defaults} from '../lib/venues.ts'
+import {overviewTick,histogram,windowFor} from '../lib/analytics.ts'
 
 const raw=name=>readFileSync('public/'+name)
 const write=(name,bytes)=>writeFileSync('public/'+name,bytes)
 // The opening frame has the exact marker totals and activity bars of the bundled
-// six-hour window, plus just the visible feed. Detail hydration is independent.
+// selected-journal window, plus just the visible feed. Detail hydration is independent.
 const snapshot=JSON.parse(raw('snapshot.json'))
-const {start,end}=windowFor(snapshot[0].time,defaultInterval)
-const visible=snapshot.filter(p=>p.time>=start&&p.time<end)
+const {start,end}=windowFor(snapshot[0].time,overviewTick)
+const visible=snapshot.filter(p=>p.time>=start&&p.time<end&&accepts(p,defaults))
 const cities=new Map()
 for(const {place} of visible){
   const key=cityKey(place)
@@ -17,8 +18,8 @@ for(const {place} of visible){
   cities.get(key)[1]++
 }
 write('opening.json',JSON.stringify({
-  cities:[...cities.values()].sort((a,b)=>b[1]-a[1]),
-  bars:histogram(visible,start,defaultInterval),rows:visible.slice(0,18)
+  anchor:snapshot[0].time,cities:[...cities.values()].sort((a,b)=>b[1]-a[1]),
+  bars:histogram(visible,start,overviewTick),rows:visible.slice(0,18)
 }))
 for(const name of ['places','snapshot'])write(name+'.gzip.bin',gzipSync(raw(name+'.json'),{level:9}))
 

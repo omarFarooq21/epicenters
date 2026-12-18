@@ -14,7 +14,6 @@ export function cluster(rows:Paper[]){
 }
 const D=Math.PI/180, F=.68
 const north=(lat:number)=>Math.asinh(Math.tan(lat*F*D))/(F*D)
-const latitude=(n:number)=>Math.atan(Math.sinh(n*F*D))/(F*D)
 const cap=(x:number,lo:number,hi:number)=>Math.max(lo,Math.min(x,hi))
 const normal={z:1,x:0,y:0}
 const cityTitle=(place:Place)=>place[0]==='New York City'?'New York':place[0]
@@ -67,7 +66,6 @@ function World({groups,selected,hot,latest,onChoose,reset,focus,labels,onHover,u
   const [size,resize]=useState({w:980,h:545}),[view,setView]=useState(normal)
   const [pointer,setPointer]=useState('')
   const [detail,setDetail]=useState<ReturnType<typeof coast>|null>(null)
-  const coords=useRef<HTMLDivElement>(null)
   const motion=useRef(0),frame=useRef(0),pending=useRef(normal)
   const hovered=useRef(''),coordPoint=useRef({x:-1,y:-1})
   const [mapError,setError]=useState(false)
@@ -133,6 +131,7 @@ function World({groups,selected,hot,latest,onChoose,reset,focus,labels,onHover,u
     const el=holder.current!
     function wheel(e:WheelEvent){
       if(e.target instanceof Element && e.target.closest('button'))return
+      if(window.innerWidth<=800&&!e.ctrlKey&&!e.metaKey&&z===1)return
       e.preventDefault()
       const box=el.getBoundingClientRect()
       zoom(Math.exp(cap(-e.deltaY*.002,-.5,.5)),e.clientX-box.left,e.clientY-box.top)
@@ -157,23 +156,11 @@ function World({groups,selected,hot,latest,onChoose,reset,focus,labels,onHover,u
     const {land,water}=geometry
     c.save()
     c.translate(left,mid);c.scale(sx*z,sy*z)
-    c.fillStyle='#212c37';c.fill(land,'evenodd')
-    c.strokeStyle='#465461';c.lineJoin='round';c.lineWidth=.72/(sx*z);c.stroke(land)
-    c.fillStyle='#0a1017';c.fill(water,'evenodd');c.strokeStyle='#303f4b';c.stroke(water)
+    c.fillStyle='#233544';c.fill(land,'evenodd')
+    c.strokeStyle='#435865';c.lineJoin='round';c.lineWidth=.72/(sx*z);c.stroke(land)
+    c.fillStyle='#0d1924';c.fill(water,'evenodd');c.strokeStyle='#364954';c.stroke(water)
     c.restore()
-    // A very fine, fixed-pitch screen on land only.
-    c.save()
-    c.translate(left,mid);c.scale(sx*z,sy*z);c.clip(land,'evenodd')
-    c.scale(1/(sx*z),1/(sy*z));c.translate(-left,-mid)
-    const tile=document.createElement('canvas')
-    tile.width=tile.height=7
-    const stipple=tile.getContext('2d')!
-    stipple.fillStyle='rgba(151,180,210,.17)'
-    for(const x of [1,4.5])for(const y of [1,4.5])stipple.fillRect(x,y,1,1)
-    c.fillStyle=c.createPattern(tile,'repeat')!
-    c.fillRect(0,0,w,h)
-    c.restore()
-    c.strokeStyle='rgba(116,149,180,.115)';c.lineWidth=.75
+    c.strokeStyle='rgba(116,149,180,.07)';c.lineWidth=.75
     c.beginPath()
     const step=z<2?20:z<5?10:z<9?5:2
     for(let lng=-180;lng<=180;lng+=step){
@@ -198,15 +185,15 @@ function World({groups,selected,hot,latest,onChoose,reset,focus,labels,onHover,u
       if(p.x<12||p.x>w-12||p.y<12||p.y>h-12)continue
       if(prominent.some(a=>Math.hypot(a.x-p.x,a.y-p.y)<Math.max(62,w*.105)))continue
       prominent.push(p)
-      if(prominent.length>=Math.min(12,Math.ceil(w/100)))break
+      if(prominent.length>=Math.min(z>1?7:4,Math.max(1,Math.floor(w/170))))break
     }
     return prominent
-  },[pins,w,h])
+  },[pins,w,h,z])
   const tags=useMemo(()=>{
     const occupied:{x:number,y:number,width:number}[]=[]
     if(!labels)return []
     return priority.flatMap(p=>{
-      const name=cityTitle(p.place).toUpperCase(),width=name.length*7.6+12
+      const name=cityTitle(p.place),width=name.length*7.35+15
       if(width>140)return []
       const dir=p.x>w*.74?-1:1
       for(const [d,b] of [[dir,-1],[-dir,-1],[dir,1],[-dir,1]]){
@@ -276,7 +263,6 @@ function World({groups,selected,hot,latest,onChoose,reset,focus,labels,onHover,u
   function clear(){
     cancelAnimationFrame(frame.current);frame.current=0
     pointAt('')
-    if(coords.current)coords.current.textContent=z.toFixed(1)+'×'
   }
   function move(e:React.PointerEvent){
     const {x,y}=local(e)
@@ -297,7 +283,6 @@ function World({groups,selected,hot,latest,onChoose,reset,focus,labels,onHover,u
       frame.current=0
       const {x,y}=coordPoint.current
       pointAt(hit(x,y))
-      if(coords.current)coords.current.textContent=coord(latitude((mid-y)/(sy*z)),'N','S')+'  '+coord((((x-left)/(sx*z)+540)%360)-180,'E','W')
     })
   }
   function up(e:React.PointerEvent){
@@ -306,22 +291,16 @@ function World({groups,selected,hot,latest,onChoose,reset,focus,labels,onHover,u
     drag.current=null;pointers.current.delete(e.pointerId);pinch.current=null
   }
   const hi=pins.find(p=>p.id===highlighted)
-  const bursts=useMemo(()=>latest.size?pins.filter(p=>latest.has(p.id)).slice(0,14):[],[latest,pins])
-  const coord=(v:number,a:string,b:string)=>Math.abs(v).toFixed(2)+'°'+(v>=0?a:b)
-  return <div ref={holder} className={'world '+(pointer?'aim':'')} role="region" aria-label={'World map. Select a city to filter '+unit+'s. Zoom with the wheel or controls and drag to pan.'}
+  const activePins=useMemo(()=>latest.size?pins.filter(p=>latest.has(p.id)):[],[latest,pins])
+  return <div ref={holder} className={'world '+(pointer?'aim':'')+(z>1?' zoomed':'')} role="region" aria-label={'World map. Select a city to filter '+unit+'s. Zoom with the wheel or controls and drag to pan.'}
       onPointerDown={down} onPointerMove={move} onPointerLeave={clear} onPointerUp={up} onPointerCancel={up}
       onDoubleClick={e=>{if(!(e.target as Element).closest('button')){const b=e.currentTarget.getBoundingClientRect();zoom(1.7,e.clientX-b.left,e.clientY-b.top)}}}>
     <canvas ref={base}/><canvas ref={dots}/>
     <svg className="marks" width="100%" height="100%" aria-hidden>
-      {priority.map((p,i)=><g key={p.id} transform={'translate('+p.x+' '+p.y+')'}>
-        <circle r={p.r+5} stroke="#ff8b27" strokeOpacity=".8" fill="#ff7300" fillOpacity=".08"/>
-        <circle r={p.r+11} stroke="#ff8b27" strokeOpacity=".36" fill="none"/>
-        <circle className="wave" style={{animationDelay:-i*.58+'s'}} r={p.r+6} fill="none" stroke="#ff8b27"/>
-      </g>)}
-      {bursts.map(p=><g key={p.id} transform={'translate('+p.x+' '+p.y+')'}><circle r="8" fill="#ffc670" stroke="#fff1d8" className="burst"/><circle r="4" fill="white"/></g>)}
+      {activePins.map(p=><circle key={"active:"+p.id} cx={p.x} cy={p.y} r={p.r+4} fill="none" stroke="#ffe0a2" strokeWidth="1.25"/>)}
       {tags.map(({p,x,y,name,endX,width})=><g key={p.id}>
-        <path d={'M'+p.x+' '+p.y+'L'+endX+' '+y} stroke="#ebaa70" strokeWidth=".8" opacity=".8"/>
-        <rect x={x} y={y-10} width={width} height="20" fill="#090d12" opacity=".93" rx="1"/>
+        <path d={'M'+p.x+' '+p.y+'L'+endX+' '+y} stroke="#9caeba" strokeWidth=".85" opacity=".76"/>
+        <rect x={x} y={y-10} width={width} height="20" fill="#0b1621" opacity=".9" rx="4"/>
         <text x={x+width/2} y={y+4} textAnchor="middle" fill="#f3f5f7">{name}</text>
       </g>)}
       {hi&&<g><circle cx={hi.x} cy={hi.y} r={hi.r+9} fill="#ff9d3622" stroke="#fff" strokeWidth="1.5"/><circle cx={hi.x} cy={hi.y} r={hi.r+2} fill="#fff1c8" stroke="#ff8324" strokeWidth="2"/></g>}
@@ -335,7 +314,6 @@ function World({groups,selected,hot,latest,onChoose,reset,focus,labels,onHover,u
       <button onClick={()=>zoom(1/1.55)} disabled={z<=1} title="Zoom out" aria-label="Zoom out"><Minus/></button>
       <button onClick={()=>setView(normal)} title="Reset map view" aria-label="Reset map view"><Scan/></button>
     </div>
-    <div className="coord" ref={coords}>{z.toFixed(1)}×</div>
     <div className="legend"><span>{unit[0].toUpperCase()+unit.slice(1)}s per city</span><i/>1<i/>2–5<i/>6+</div>
     {selected&&<button className="selectedCity" onClick={()=>onChoose('')}><MapPin size={15}/>{groups.find(p=>p.id===selected)?.place[0]||'Clear city'}<X size={15}/></button>}
   </div>

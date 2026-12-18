@@ -107,7 +107,7 @@ const byTime=()=>db!.transaction('papers').objectStore('papers').index('time')
 async function recentRows(){
  const cursor=await result(byTime().openKeyCursor(null,'prev'))
  if(!cursor)return {rows:[] as Paper[],older:0}
- const since=Number(cursor.key)-6*HOUR
+ const since=Number(cursor.key)-24*HOUR
  const [recent,prev]=await Promise.all([
    result(byTime().getAll(IDBKeyRange.lowerBound(since))),
    result(byTime().openKeyCursor(IDBKeyRange.upperBound(since,true),'prev'))

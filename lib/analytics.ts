@@ -1,6 +1,8 @@
 import type {Paper} from './research'
 export const HOUR=3600000,DAY=24*HOUR, BARS=72
 export const defaultInterval=300000
+// Separate the polling cadence from the initial one-day display.
+export const overviewTick=DAY/BARS
 export const intervalSets=[
  {label:'Milliseconds',factor:1,items:[1,5,10,50,100,250,500]},
  {label:'Seconds',factor:1000,items:[1,5,10,15,30]},

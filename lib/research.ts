@@ -19,7 +19,7 @@ export type RecordData={
 const regionCodes:Record<string,string>={
   'North America':'US CA MX CR CU JM TT BS BB HT DO GT NI HN SV PA BZ PR GD GL MQ GP KY BM VI DM LC VC AW CW AG KN',
   'South America':'BR AR CL PE CO EC BO UY GY SR GF PY VE FK',
-  'Europe':'AL AD AT BY BE BA BG HR CY CZ DK EE FO FI FR DE GI GR HU IS IE IT LV LI LT LU MT MD MC ME NL MK NO PL PT RO RU SM RS SK SI ES SE CH UA GB VA XK UK IM JE GG AX',
+  'Europe':'AL AD AT BY BE BA BG HR CY CZ DK EE FO FI FR DE GI GR HU IS IE IT LV LI LT LU MT MD MC ME NL MK NO PL PT RO RU SM RS SK SI ES SE CH UA GB VA XK IM JE GG AX',
   'Oceania':'AU NZ NC PG FJ GU PW FM WS TO PF VU SB KI AS NR MH',
   'Africa':'AO DZ BF BI BJ BW CF CD CG CM CI CV DJ EG ER ET EH GA GH GM GN GQ GW KE KM LR LY LS MA ML MG MR MU MW MZ NA NE NG RE RW SC SD SL SN SO SS ST SZ TD TG TN TZ UG ZA ZM ZW YT',
   'Asia':'AF AM AZ BH BD BT BN KH CN GE HK IN ID IR IQ IL JP JO KZ KW KG LA LB MO MY MV MN MM NP KP OM PK PS PH QA SA SG KR LK SY TW TJ TH TL TR TM AE UZ VN YE'
@@ -33,7 +33,7 @@ export const country=(cc:string)=>{
   return countryNames.get(cc)!
 }
 export const norm=(s:string)=>s.toLowerCase().normalize('NFKD').replace(/\p{M}/gu,'').replace(/[^\p{L}\p{N}]+/gu,' ').trim()
-const aliases:Record<string,string>={usa:'US','u s a':'US','united states of america':'US','u s':'US',us:'US',uk:'GB','u k':'GB',england:'GB',scotland:'GB',wales:'GB','northern ireland':'GB',korea:'KR','republic of korea':'KR','people s republic of china':'CN','pr china':'CN','p r china':'CN',turkey:'TR',vietnam:'VN',brasil:'BR',deutschland:'DE',españa:'ES',espana:'ES',italia:'IT',russia:'RU',iran:'IR',uae:'AE',taiwan:'TW'}
+const aliases:Record<string,string>={usa:'US','u s a':'US','united states of america':'US','u s':'US',us:'US',gb:'GB',uk:'GB','u k':'GB',england:'GB',scotland:'GB',wales:'GB','northern ireland':'GB',korea:'KR','republic of korea':'KR','people s republic of china':'CN','pr china':'CN','p r china':'CN',turkey:'TR',vietnam:'VN',brasil:'BR',deutschland:'DE',españa:'ES',espana:'ES',italia:'IT',russia:'RU',iran:'IR',uae:'AE',taiwan:'TW'}
 for(const [area,codes] of Object.entries(regionCodes)){
   for(const cc of codes.split(' ')){byCountry.set(cc,area);aliases[norm(country(cc))]=cc}
 }

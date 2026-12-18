@@ -4,16 +4,20 @@ import {readFileSync} from 'node:fs'
 import {gunzipSync} from 'node:zlib'
 import {cityKey,searchPredicate,mergeLists} from '../lib/research.ts'
 import {olderThan,reconcile,syncStart,delayUntilRefresh} from '../lib/archive.ts'
-import {windowFor,histogram,defaultInterval,HOUR} from '../lib/analytics.ts'
+import {accepts,defaults} from '../lib/venues.ts'
+import {windowFor,histogram,overviewTick,defaultInterval,HOUR} from '../lib/analytics.ts'
 const raw=name=>readFileSync('public/'+name)
 const rows=JSON.parse(raw('snapshot.json'))
 const newest=rows[0].time
-const {start,end}=windowFor(newest,defaultInterval)
-const visible=rows.filter(p=>p.time>=start&&p.time<end)
-test('opening feed, map totals, city order and bars exactly match the full archive',()=>{
+const {start,end}=windowFor(newest,overviewTick)
+const windowRows=rows.filter(p=>p.time>=start&&p.time<end)
+const visible=windowRows.filter(p=>accepts(p,defaults))
+test('opening feed, map totals, city order and bars exactly match the selected journals in the archive',()=>{
  const view=JSON.parse(raw('opening.json'))
+ assert.equal(end-start,24*HOUR)
+ assert.equal(view.anchor,newest)
  assert.deepEqual(view.rows,visible.slice(0,18))
- assert.deepEqual(view.bars,histogram(visible,start,defaultInterval))
+ assert.deepEqual(view.bars,histogram(visible,start,overviewTick))
  const counts=new Map()
  for(const p of visible){
    const key=cityKey(p.place)
@@ -33,7 +37,7 @@ test('archive navigation and replay use exact time boundaries including ties',()
  const list=[12,10,10,10,8,7].map(time=>({time}))
  assert.equal(olderThan([],10),0)
  for(let t=0;t<=13;t++)assert.equal(olderThan(list,t),list.filter(p=>p.time>=t).length)
- assert.deepEqual(rows.slice(olderThan(rows,end),olderThan(rows,start)),visible)
+ assert.deepEqual(rows.slice(olderThan(rows,end),olderThan(rows,start)),windowRows)
 })
 test('polling respects a fresh cache, manual mode and the recent coverage window',()=>{
  const t=newest

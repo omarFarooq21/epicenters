@@ -1,7 +1,7 @@
 'use client'
 import {workerURL} from '../lib/worker-url'
 import {startTransition,useCallback,useEffect,useRef,useState} from 'react'
-import {cityKey,type Paper} from '../lib/research'
+import type {Paper} from '../lib/research'
 import {HOUR,defaultInterval} from '../lib/analytics'
 import {delayUntilRefresh,reconcile,type Opening,type Progress,type Update,type RequestMessage} from '../lib/archive'
 
@@ -19,7 +19,9 @@ export function usePapers(){
  const [mode,setMode]=useState<'syncing'|'live'|'snapshot'|'offline'>('syncing')
  const [last,setLast]=useState(0),[busy,setBusy]=useState(true),[older,setOlder]=useState(0)
  const [progress,setProgress]=useState<Progress|null>(null),[notice,setNotice]=useState('')
- const [pulse,setPulse]=useState<Set<string>>(new Set())
+ const [updateReady,markReady]=useState(false)
+ const reveal=useRef(()=>{})
+ const [automatic,setAutomatic]=useState(false)
  const [frequency,change]=useState(defaultInterval)
  const refresh=useRef<(from?:number,until?:number)=>void>(()=>{})
  const stop=useRef(()=>{}),expand=useRef(()=>{}),reschedule=useRef(()=>{})
@@ -39,7 +41,16 @@ export function usePapers(){
    let collection:Paper[]=[],worker:Worker,restored:Extract<Update,{type:'restored'}>|undefined
    const index=new Map<string,Paper>()
    const request=new AbortController()
-   let timer:ReturnType<typeof setTimeout>,clear:ReturnType<typeof setTimeout>
+   let timer:ReturnType<typeof setTimeout>
+   let displayed:Paper[]=[],background=false
+   // The reader sees one complete batch at a time. Never insert an incoming
+   // page above a paper they are reading. The worker still persists each page.
+   function publish(){
+     displayed=collection
+     setPapers(displayed)
+     markReady(false)
+   }
+   reveal.current=publish
    const send=(job:RequestMessage)=>worker.postMessage(job)
    function setStatus(failed=false){
      const latest=collection[0]?.time
@@ -49,11 +60,14 @@ export function usePapers(){
      clearTimeout(timer)
      if(!ready||working||document.hidden)return
      const delay=delayUntilRefresh(Date.now(),Math.max(lastSync,lastAttempt),rate.current)
-     if(delay!==null)timer=setTimeout(()=>{if(!document.hidden)refresh.current()},delay)
+     if(delay!==null)timer=setTimeout(()=>{if(!document.hidden)begin(undefined,undefined,true)},delay)
    }
    reschedule.current=schedule
-   refresh.current=(from,until)=>{
+   refresh.current=(from,until)=>begin(from,until,false)
+   function begin(from:number|undefined,until:number|undefined,auto:boolean){
      if(!ready||working)return
+     background=auto
+     setAutomatic(auto)
      working=true
      clearTimeout(timer)
      setBusy(true);setNotice('');setProgress(null)
@@ -68,7 +82,7 @@ export function usePapers(){
    }
    stop.current=()=>send({type:'stop'})
    if(!prior)fetch('./opening.json',{signal:request.signal}).then(r=>r.json() as Promise<Opening>).then(view=>{
-     if(active&&!ready&&view.rows?.length)setOpening(view)
+     if(active&&!ready&&view.anchor&&view.rows?.length)setOpening(view)
    }).catch(()=>{})
    function handle({data}:MessageEvent<Update>){
      if(!active)return
@@ -79,7 +93,7 @@ export function usePapers(){
          for(const p of collection)index.set(p.doi.toLowerCase(),p)
          setOlder(archiveEdge=restored?.older??data.older)
          restored=undefined
-         setOpening(null);setPapers(collection)
+         setOpening(null);publish()
          setLast(lastSync=data.last);setBusy(false)
          setStatus()
          if(!collection.length&&rate.current&&!document.hidden)refresh.current()
@@ -90,34 +104,37 @@ export function usePapers(){
          setNotice('')
          if(!ready){restored=data;break}
          collection=reconcile(collection,data.rows,index)
-         setPapers(collection)
+         if(displayed.length)markReady(collection!==displayed)
+         else publish()
          setOlder(archiveEdge=data.older)
          break
        }
        case 'past':{
          const added=data.rows.filter(p=>!index.has(p.doi.toLowerCase()))
+         const previous=collection
          collection=reconcile(collection,added,index)
+         // Opening history must not silently accept queued registrations.
+         displayed=displayed===previous?collection:reconcile(displayed,added,new Map(displayed.map(p=>[p.doi.toLowerCase(),p])))
          archiveEdge=0
-         startTransition(()=>{setPapers(collection);setOlder(0)})
+         startTransition(()=>{setPapers(displayed);setOlder(0)})
          break
        }
        case 'page':{
-         if(lastSync&&!data.progress.history){
-           const cities=new Set(data.rows.filter(p=>!index.has(p.doi.toLowerCase())).map(p=>cityKey(p.place)))
-           if(cities.size){
-             setPulse(cities);clearTimeout(clear);clear=setTimeout(()=>setPulse(new Set()),14000)
-           }
-         }
          collection=reconcile(collection,data.rows,index)
-         startTransition(()=>setPapers(collection))
-         setProgress(data.progress)
+         if(!background)setProgress(data.progress)
          break
        }
        case 'warning':setNotice(data.notice);break
        case 'done':
          working=false
          setBusy(false);setProgress(null)
-         if(data.notice)setNotice(data.notice)
+         if(background&&displayed.length){
+           markReady(collection!==displayed)
+         }else{
+           publish()
+           if(data.notice)setNotice(data.notice)
+         }
+         setAutomatic(false)
          if(!data.history){
            setLast(lastSync=data.last)
            if(lastSync)save(historyKey,lastSync)
@@ -138,7 +155,7 @@ export function usePapers(){
        try{collection=await fetch('./snapshot.json',{signal:request.signal}).then(r=>r.json())}catch{}
      }
      if(!active)return
-     setPapers(collection);setOpening(null);setBusy(false);setStatus(true)
+     publish();setOpening(null);setBusy(false);setAutomatic(false);setProgress(null);setStatus(true)
      setNotice('Background sync unavailable. Refresh to retry.')
    }
    try{
@@ -153,10 +170,10 @@ export function usePapers(){
    document.addEventListener('visibilitychange',visibility)
    return ()=>{
      active=false;request.abort();worker?.terminate()
-     clearTimeout(clear);clearTimeout(timer)
+     clearTimeout(timer)
      window.removeEventListener('online',online)
      document.removeEventListener('visibilitychange',visibility)
    }
  },[])
- return {papers,opening,older,expandArchive,last,mode,busy,pulse,refresh,frequency,setFrequency,stop,progress,notice,setNotice}
+ return {papers,opening,older,expandArchive,last,mode,busy,automatic,updateReady,reveal,refresh,frequency,setFrequency,stop,progress,notice,setNotice}
 }

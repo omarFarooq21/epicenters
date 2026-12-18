@@ -21,6 +21,12 @@ test('select the first matchable affiliation, never use an unmatched author or p
  assert.equal(r.title,'Test paper')
  assert.equal(normalize(record('Unmatched Institution'),directory),null)
 })
+test('UK affiliations resolve to the same GB city across country names and abbreviations',()=>{
+ for(const area of ['United Kingdom','U.K.','UK','GB','England']){
+   const p=normalize(record('Department, Oxford, '+area),directory)
+   assert.deepEqual(p?.place.slice(0,2),['Oxford','GB'])
+ }
+})
 test('US city and state keep namesakes separate',()=>{
  const ohio=normalize(record('Department, Kent, OH 44242, USA'),directory)
  const washington=normalize(record('Department, Kent, WA, United States'),directory)
@@ -43,7 +49,7 @@ test("refresh deduplicates DOI and retains older registrations",()=>{
  assert.match(url.searchParams.get('filter'),/from-created-date:2026-12-16T23:01:01,until-created-date:2026-12-17T00:01:01/)
 })
 import {windowFor,histogram,topic,toCSV,defaultInterval} from '../lib/analytics.ts'
-test('five-minute default and millisecond boundaries do not invent subsecond events',()=>{
+test('five-minute polling and millisecond boundaries do not invent subsecond events',()=>{
  assert.equal(defaultInterval,300000)
  const {start,end}=windowFor(now,1)
  assert.equal(end-start,72)

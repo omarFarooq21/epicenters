@@ -8,11 +8,13 @@ The map, research feed, CSV and publication samples open with **Selected journal
 
 ## Working with the terminal
 
-* Both chart bars and automatic refresh default to five minutes. Choose another bar width in Activity, or set a custom interval from milliseconds to days. Refresh timing is independent. Use the footer selector to change it or switch to manual.
+* The map opens still, with a 24-hour window for new visitors. Its 72 twenty-minute bars end at the next UTC boundary after the most recent loaded registration. Each view reflects loaded records only. Use Timeline to see exact bounds, change the interval or choose 6 hours and press Play. Closing Timeline stops replay.
+* Choose Selected journals to change sources or review the list. Selected journals only and Hide arXiv are both on by default. Switch both off to include arXiv.
+* While this tab is visible, the browser checks for registrations every five minutes by default. Background batches wait for Show updates. Use Refresh for an immediate check, or Map options to change the frequency or switch to manual.
 * Click a marker to see papers from one city. Click a title to view its mapped author, location source and DOI. Save a paper there, or use the feed bookmark to review saved work.
-* Filters support topic estimates, publication dates, location, institution, author, publisher, venue, DOI search, type and excluded terms. Save common presets locally. The CSV button exports the filtered feed.
-* The time controls jump to adjacent records, scrub through registrations, and change playback speed. History retrieves older UTC ranges. All displays the full loaded archive. The map shows the currently visible interval.
-* Keyboard shortcuts include / for search, F for expanded map, Space to pause and Escape to clear a selection.
+* Filters support topic estimates, publication dates, location, institution, author, publisher, venue, DOI search, type and excluded terms. Save common presets locally. Map options includes a CSV export of the filtered feed.
+* The time controls jump to adjacent records, scrub through registrations, and change playback speed. History retrieves older UTC ranges. All loaded displays the full local archive. The map shows the currently visible interval.
+* Keyboard shortcuts include / for search, F for expanded map, Space to play or pause with Timeline open and Escape to close the current selection.
 
 ## Breakout Radar
 
@@ -34,9 +36,9 @@ Search downloads quantized weights from [Potion Base 8M](https://huggingface.co/
 
 ## Data flow
 
-The client checks Crossref while open, with automatic refresh every five minutes by default. It includes journal articles, conference proceedings articles and posted content with author affiliations. On a cold start a compact overview of the 16 December 2026 snapshot shows the first 18 papers and exact map and chart totals. A worker hydrates the archive and checks for new registrations. The world view uses simplified outlines and downloads the detailed map on zoom. Automatic updates use a ten-minute overlap and a six-hour catch-up window, follow API cursors and deduplicate by DOI. The browser skips scheduled checks in hidden tabs and waits until the next check is due after a fresh reload. After a long absence use History to fill earlier gaps. A history request can fetch earlier periods without a fixed cutoff. Select Stop to cancel a long import. Incomplete retrieval can leave gaps.
+The client checks Crossref while open, with automatic refresh every five minutes by default. It includes journal articles, conference proceedings articles and posted content with author affiliations. On a cold start a compact overview of the 16 December 2026 snapshot shows the first 18 selected journal papers and matching map and chart totals. A worker hydrates the archive and checks for new registrations. The world view uses simplified outlines and downloads the detailed map on zoom. Automatic updates use a ten-minute overlap and a six-hour catch-up window, follow API cursors and deduplicate by DOI. The browser skips scheduled checks in hidden tabs and waits until the next check is due after a fresh reload. After a long absence use History to fill earlier gaps. A history request can fetch earlier periods without a fixed cutoff. Select Stop to cancel a long import. Incomplete retrieval can leave gaps.
 
-IndexedDB keeps the papers on the current device. Reopening reads a time index for the latest six hours. Previous, All, longer intervals and History can load earlier stored records. Preferences, bookmarks and named views use local storage. Browser storage, available memory, network interruptions, API limits and indexing delays affect coverage. No fixed row cap applies. Data is fetched on demand and while the tab is open. No account secrets or private data are bundled.
+IndexedDB keeps the papers on the current device. Reopening reads a time index for the latest 24 hours. Previous, All loaded, longer intervals and History can load earlier stored records. Preferences, bookmarks and named views use local storage. Browser storage, available memory, network interruptions, API limits and indexing delays affect coverage. No fixed row cap applies. Data is fetched on demand and while the tab is open. No account secrets or private data are bundled.
 
 Each DOI maps once, to the first author affiliation with a resolvable ROR identifier, city and country, US city and state, or institution name. Coordinates approximate institutional locations. Unmatched records are omitted. The local directory is a subset, so some papers are missed or mislocated. Topics are estimated with keyword matching on paper titles and venue names.
 

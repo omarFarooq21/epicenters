@@ -5,6 +5,7 @@ import {cityKey,type Paper} from '../lib/research'
 import {clock} from '../lib/analytics'
 import {bases,type Basis} from '../lib/timeline'
 
+const shortDate=new Intl.DateTimeFormat('en-GB',{day:'numeric',month:'short',timeZone:'UTC'})
 const dateFormat=new Intl.DateTimeFormat('en-GB',{day:'2-digit',month:'short',year:'numeric',timeZone:'UTC'})
 export const day=(value:number)=>dateFormat.format(value).toUpperCase()
 type Handlers={basis:Basis,select:(paper:Paper)=>void,highlight:(city:string)=>void}
@@ -14,7 +15,7 @@ const Row=memo(function Row({basis,paper:p,marked,hovered,fine,index,length,sele
  return <button aria-posinset={index+1} aria-setsize={length} className={'item '+(hovered?'hovered':'')}
    onClick={()=>select(p)} onMouseEnter={focus} onMouseLeave={blur} onFocus={focus} onBlur={blur}>
    <div className="itemmeta">{marked&&<Bookmark size={13} fill="currentColor"/>}
-     <time dateTime={new Date(p.time).toISOString().slice(0,basis==='published'?10:undefined)} title={bases[basis]+' '+day(p.time)+(basis==='published'?'':' UTC')}>{basis==='published'?day(p.time):clock(p.time,fine && p.time%1000!==0)}</time>
+     <time dateTime={new Date(p.time).toISOString().slice(0,basis==='published'?10:undefined)} title={bases[basis]+' '+day(p.time)+(basis==='published'?'':' '+clock(p.time,p.time%1000!==0)+' UTC')}>{basis==='published'?day(p.time):shortDate.format(p.time)+' · '+(fine?clock(p.time,p.time%1000!==0):clock(p.time).slice(0,5))}</time>
      <span className="loc"><MapPin size={13}/>{p.place[0]}, {p.place[1]}</span>
    </div>
    <div className="title">{p.title}</div>

@@ -1,6 +1,6 @@
 import type {Paper,Place} from './research'
 
-export type Opening={rows:Paper[],cities:[Place,number][],bars:number[]}
+export type Opening={anchor:number,rows:Paper[],cities:[Place,number][],bars:number[]}
 export type Progress={scanned:number,total:number,matched:number,history:boolean}
 export type RequestMessage=
  | {type:'init',root:string,staticSite:boolean,last:number}

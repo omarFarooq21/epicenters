@@ -6,4 +6,5 @@ import './app/blogs.css'
 import './app/intelligence.css'
 import './app/radar.css'
 import './app/scope.css'
+import './app/map.css'
 createRoot(document.getElementById('root')!).render(<Terminal/>)
