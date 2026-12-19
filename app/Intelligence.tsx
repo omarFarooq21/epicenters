@@ -64,9 +64,6 @@ export default function Intelligence({papers,query,onQuery}:Props){
   const {edition,stories,unavailable,blogsOffline,retry}=useEdition()
   const watches=useWatches()
   const resolveRadar=(w:Watch)=>w.kind==='topic'?radarId(w.value):undefined
-  const {atlas}=useRadar(!!query.trim()||watches.watches.some(resolveRadar))
-  const radarTopic=(w:Watch)=>atlas?.rows.find(t=>t.id===resolveRadar(w))
-  const watchLabel=(w:Watch)=>resolveRadar(w)?radarTopic(w)?.name||w.value:w.value
   const [section,select]=useState<Section>('Daily brief')
   const [selected,setSelected]=useState<Watch>()
   const [filter,setFilter]=useState('')
@@ -79,6 +76,10 @@ export default function Intelligence({papers,query,onQuery}:Props){
   const sorted=useMemo(()=>Array.from(profiles.keys()).sort((a,b)=>profiles.get(b)!.length-profiles.get(a)!.length||a.localeCompare(b)),[profiles])
   const names=sorted.filter(n=>n.toLowerCase().includes(filter.toLowerCase().trim()))
   const {index,mode,live,results}=useSearch(q,watches.watches.some(w=>w.kind==='search'),samples,stories,papers)
+  // Wait for a matched OpenAlex topic before downloading and preparing the full Radar atlas.
+  const {atlas}=useRadar(results.some(r=>r.topic)||watches.watches.some(resolveRadar))
+  const radarTopic=(w:Watch)=>atlas?.rows.find(t=>t.id===resolveRadar(w))
+  const watchLabel=(w:Watch)=>resolveRadar(w)?radarTopic(w)?.name||w.value:w.value
   const topics=useMemo(()=>{
     if(!atlas||!results.length)return []
     const counts=new Map<string,number>()
