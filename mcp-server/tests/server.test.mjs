@@ -162,6 +162,8 @@ test('the agent can screen, inspect and reproduce the historical benchmark from 
   assert.ok(all.total > scan.total)
   const {id} = scan.topics[0]
   const detail = await call('inspect_topic', {id, limit: 2})
+  assert.equal(scan.topics[0].url, 'https://preview.epicenterslabs.com/#radar/' + id)
+  assert.equal(detail.url, scan.topics[0].url)
   assert.deepEqual(detail.history.map(p => p.works), atlas.topics.find(t => t.id === id).counts)
   assert.equal(detail.papers.length, 2)
   assert.equal(detail.papers[0].doi, atlas.samples[id].recent[0].doi)

@@ -25,7 +25,7 @@ test('the root describes the server and only POST carries MCP messages', async (
 })
 
 test('browser preflight and POST are restricted to permitted origins', async () => {
-  const origin = 'https://epicenterslabs.com'
+  const origin = 'https://preview.epicenterslabs.com'
   const preflight = await request('/mcp', {method: 'OPTIONS', headers: {origin}})
   assert.equal(preflight.status, 204)
   assert.equal(preflight.headers.get('Access-Control-Allow-Origin'), origin)
@@ -35,10 +35,12 @@ test('browser preflight and POST are restricted to permitted origins', async () 
   assert.equal(response.status, 200)
   assert.equal(response.headers.get('Access-Control-Allow-Origin'), origin)
   assert.deepEqual(await response.json(), {jsonrpc: '2.0', id: 1, result: {}})
-  const headers = {origin: 'https://epicenterslabs.com.example'}
-  for (const denied of [await request('/mcp', {method: 'OPTIONS', headers}), await post(ping, headers)]) {
-    assert.equal(denied.status, 403)
-    assert.ok(!denied.headers.has('Access-Control-Allow-Origin'))
+  for (const blocked of ['https://epicenterslabs.com', 'https://preview.epicenterslabs.com.example', 'http://preview.epicenterslabs.com']) {
+    const headers = {origin: blocked}
+    for (const denied of [await request('/mcp', {method: 'OPTIONS', headers}), await post(ping, headers)]) {
+      assert.equal(denied.status, 403)
+      assert.ok(!denied.headers.has('Access-Control-Allow-Origin'))
+    }
   }
 })
 

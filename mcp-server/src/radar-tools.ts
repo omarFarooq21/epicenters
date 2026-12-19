@@ -10,7 +10,7 @@ function describe(row: Row) {
   const r = row.reading;
   return {
     id: row.id, name: row.name, field: row.field, status: signalLabel(r),
-    url: "https://epicenterslabs.com/#radar/" + row.id,
+    url: "https://preview.epicenterslabs.com/#radar/" + row.id,
     current: r.current, previous: r.previous, expected: r.expected,
     growthRatio: r.growth, previousLift: r.previousLift, currentLift: r.shareGrowth,
     noiseUnits: r.eligible ? r.level : null,
