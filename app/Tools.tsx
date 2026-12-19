@@ -2,7 +2,8 @@
 import React,{memo,useDeferredValue,useMemo,useEffect,useRef,useState} from 'react'
 import {Bookmark,CalendarDays,ChevronDown,Check,SlidersHorizontal,Star,Trash2,X} from 'lucide-react'
 import {searchPredicate,country,norm,region,type Paper,regions} from '../lib/research'
-import {HOUR,duration,intervalSets,topic,topics,empty,type Filters} from '../lib/analytics'
+import {registrationRange} from '../lib/archive'
+import {duration,intervalSets,topic,topics,empty,type Filters} from '../lib/analytics'
 export function pref<T>(key:string,fallback:T):T{
  if(typeof window==='undefined')return fallback
  try{return JSON.parse(localStorage.getItem('epicenters.'+key)??'null')??fallback}catch{return fallback}
@@ -101,15 +102,18 @@ export function Intervals({tick,change,label}:{tick:number,change:(n:number)=>vo
  </div>
 }
 export function HistoryDialog({close,load,show,first,last,count,busy}:{close:()=>void,show:(a:number,b:number)=>void,load:(a:number,b:number)=>void,first:number,last:number,count:number,busy:boolean}){
- const stamp=(n:number)=>new Date(n||Date.now()).toISOString().slice(0,16)
- const [from,start]=useState(stamp((first||Date.now())-6*HOUR)),[until,end]=useState(stamp(first))
+ const stamp=(n:number)=>new Date(n).toISOString().slice(0,16)
+ const [initial]=useState(()=>registrationRange(last))
+ const [from,start]=useState(initial.from),[until,end]=useState(initial.through)
  const utc=(s:string)=>Date.parse(s+':00Z')
  const a=utc(from),b=Math.min(Date.now(),utc(until)+59999)
  return <Popup close={close}><header><CalendarDays size={20}/>Registration history<button onClick={close} aria-label="Close history"><X/></button></header>
-  <p>{count.toLocaleString('en-US')} papers on this device. Earliest and latest loaded records span {stamp(first).replace('T',' ')} to {stamp(last).replace('T',' ')} UTC. Coverage may have gaps.</p>
+  <p>{count?<><strong>Latest loaded</strong> {stamp(last).replace('T',' ')} UTC<br/>
+   Earliest loaded {stamp(first).replace('T',' ')} UTC<br/>
+   {count.toLocaleString('en-US')} papers on this device. Coverage may have gaps.</>:'No registrations loaded yet. Choose a time range to retrieve papers from Crossref.'}</p>
   <div className="formgrid">
-   <label>From (UTC)<input type="datetime-local" value={from} max={stamp(Date.now())} onChange={e=>start(e.target.value)}/></label>
    <label>Through (UTC)<input type="datetime-local" value={until} max={stamp(Date.now())} onChange={e=>end(e.target.value)}/></label>
+   <label>From (UTC)<input type="datetime-local" value={from} max={stamp(Date.now())} onChange={e=>start(e.target.value)}/></label>
   </div>
   <p>Both minutes are included. Show only registrations already on this device or retrieve the selected interval from Crossref. A long download can require many pages. Stop at any time to keep partial results.</p>
   <div className="actions"><button disabled={!(a>0&&b>=a)} onClick={()=>show(a,b+1)}>Show loaded</button><button className="primary" disabled={busy||!(a>0&&b>=a)} onClick={()=>load(a,b)}>{busy?'Sync in progress':'Load and show'}</button></div>

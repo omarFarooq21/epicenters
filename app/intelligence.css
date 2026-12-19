@@ -124,3 +124,17 @@
   .i-watches h2{font-size:.7rem}
   .i-watches p:last-child{font-size:.69rem}
 }
+.i-discovery{margin:12px 0 16px;font-size:.88rem;color:#b8c5d4;line-height:1.55}
+.i-discovery .i-row{flex-wrap:wrap;gap:6px 12px}
+.i-live-toggle{font:400 .86rem Plex,sans-serif;letter-spacing:0;text-transform:none;display:flex;align-items:center;gap:6px;cursor:pointer;color:#dde7f3}
+.i-live-toggle input{appearance:auto;accent-color:var(--orange);width:15px;height:15px;margin:0}
+.i-live-status,.i-alias,.i-failure{margin-top:5px}
+.i-alias{color:#c6d9e8}
+.i-failure{color:#ffc173}
+.i-failure button,.i-related{color:var(--cyan)}
+.i-failure button{text-decoration:underline}
+.i-related{margin-top:8px;cursor:pointer}
+.i-related a{display:block;color:var(--cyan);padding:4px 0;text-decoration:none}
+.i-related a:hover{text-decoration:underline}
+.i-more-online{margin:12px 0 10px 8px;white-space:normal}
+.i-entry .i-title{overflow-wrap:anywhere}

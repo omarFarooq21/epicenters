@@ -69,27 +69,83 @@ export function loadModel(){
 type Encoder=ReturnType<typeof readModel>
 const clean=(s:string)=>s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim()
 
-export function searchIndex(rows:Source[],encode?:Encoder){
-  const index=rows.map(row=>{
+// Expand phrases in place, keeping extra terms such as "channel estimation".
+// Only add reviewed equivalents. Neighboring concepts are suggestions, not aliases.
+const families=[
+  ['multiple antenna','multiple antennas','mimo','multiple input multiple output','multi antenna','multiantenna'],
+  ['large language model','large language models','llm','llms'],
+  ['machine learning','ml'],['artificial intelligence','ai'],
+  ['natural language processing','nlp'],['brain computer interface','bci'],
+  ['graph neural network','gnn'],['convolutional neural network','cnn'],
+  ['unmanned aerial vehicle','uav'],['simultaneous localization and mapping','slam'],
+  ['retrieval augmented generation','rag'],['reinforcement learning','rl'],
+  ['orthogonal frequency division multiplexing','ofdm'],
+  ['radio frequency identification','rfid']
+]
+export function searchTerms(input:string){
+  const q=clean(input)
+  if(!q)return []
+  const terms=new Set([q])
+  for(const family of families){
+    const phrase=family.find(p=>(' '+q+' ').includes(' '+p+' '))
+    if(!phrase)continue
+    for(const alias of family){
+      const expanded=(' '+q+' ').replace(' '+phrase+' ',' '+alias+' ').trim()
+      if(expanded.length<=180)terms.add(expanded)
+    }
+  }
+  return [...terms].slice(0,7)
+}
+
+const wireless=/\b(?:multiantennas?|antennas?|wireless|beamform\w*|channel\w*|ofdm|precod\w*|massive mimo|mimo radar|5g|6g|radio|wifi|wi fi|spatial multiplexing|telecom\w*|communications?)\b/
+const keyFor=(s:Source)=>{
+  const doi=s.url?.match(/^https?:\/\/(?:dx\.)?doi\.org\/(.+)/i)?.[1]
+  if(doi){
+    try{return 'doi:'+decodeURIComponent(doi).toLowerCase()}catch{return 'doi:'+doi.toLowerCase()}
+  }
+  if(s.kind==='Article'&&s.url){
+    try{return new URL(s.url).hostname.replace(/^www\./,'')+'/'+clean(s.title)}catch{}
+  }
+  const url=s.url?.replace(/^https?:\/\/(?:www\.)?/i,'').replace(/\/$/,'')
+  return url?.startsWith('github.com/')?url.toLowerCase():url
+}
+
+export function searchIndex(rows:Source[],encode?:Encoder,vectorLimit=Infinity){
+  function prepare(row:Source,i:number){
     const text=clean([row.title,row.detail,...row.orgs,row.context].join(' '))
     const content=row.title+(row.kind==='Repository'?' '+row.context:'')
-    return {row,text,vector:encode?.(content)}
-  })
-  return function search(input:string,limit=120){
-    const query=clean(input)
-    if(!query)return []
-    const terms=query.split(' ')
+    return {row,text,subject:clean(content),vector:i<vectorLimit?encode?.(content):undefined}
+  }
+  const index=rows.map(prepare)
+  return function search(input:string,limit=120,extra:Source[]=[]){
+    const terms=searchTerms(input)
+    if(!terms.length)return []
+    const queries=terms.map(query=>({query,words:query.split(' ')}))
     const vector=encode?.(input)
-    return index.map(({row,text,vector:v})=>{
-      // Short terms such as AI and ML must be words, not fragments of "brain".
+    const antenna=terms[0].includes('antenna')&&terms.some(q=>q.split(' ').includes('mimo'))
+    const mimo=terms[0]==='mimo'
+    const hits=new Map<string|Source,{row:Source,rank:number}>()
+    for(const {row,text,subject,vector:v} of [...extra.map(prepare),...index]){
       const padded=' '+text+' '
-      const match=(term:string)=>term.length<=3?padded.includes(' '+term+' '):text.includes(term)
-      const exact=terms.some(t=>t.length<=3)?padded.includes(' '+query+' '):text.includes(query)
-      const overlap=terms.filter(match).length/terms.length
-      const cosine=vector && v?similarity(vector,v):0
-      const rank=(exact?1:0)+0.4*overlap+cosine
-      return {row,rank,relevant:exact || overlap===1 || cosine>=.47}
-    }).filter(r=>r.relevant).sort((a,b)=>b.rank-a.rank || b.row.date.localeCompare(a.row.date))
+      if(antenna&&!wireless.test(subject)&&
+        !(/\bmimo\b|multiple input multiple output/.test(subject)&&wireless.test(text)))continue
+      const cosine=vector&&v?similarity(vector,v):0
+      let rank=-1
+      for(const [i,{query,words}] of queries.entries()){
+        const match=(t:string)=>t.length<=3||t==='mimo'?padded.includes(' '+t+' '):text.includes(t)
+        const exact=words.some(t=>t.length<=3||t==='mimo')?padded.includes(' '+query+' '):text.includes(query)
+        const overlap=words.filter(match).length/words.length
+        if(exact||overlap===1||(!i&&cosine>=.47)){
+          rank=Math.max(rank,(exact?1:0)+0.4*overlap+cosine-(i ? .12 : 0))
+        }
+      }
+      if(rank<0)continue
+      // An acronym alone is ambiguous. Favor evidence of its engineering meaning.
+      if(mimo&&(wireless.test(text)||text.includes('multiple input multiple output')))rank+=1
+      const key=keyFor(row)||row
+      if((hits.get(key)?.rank??-1)<rank)hits.set(key,{row,rank})
+    }
+    return [...hits.values()].sort((a,b)=>b.rank-a.rank||b.row.date.localeCompare(a.row.date))
       .slice(0,limit).map(r=>r.row)
   }
 }

@@ -26,7 +26,7 @@ export function selectedVenue(name?:string,issns?:string[]){
 }
 export type Scope={selected:boolean,hideArxiv:boolean}
 export const defaults:Scope={selected:true,hideArxiv:true}
-export type SourceInfo={issns?:string[],doi?:string,url?:string,journal?:string,publisher?:string,kind?:string,venue?:string}
+export type SourceInfo={publicationType?:'journal'|'other',issns?:string[],doi?:string,url?:string,journal?:string,publisher?:string,kind?:string,venue?:string}
 export function arxiv(p:SourceInfo){
   const id=p.doi||p.url||''
   return /^(?:(?:https?:\/\/)?(?:(?:dx\.)?doi\.org\/|(?:www\.|export\.)?arxiv\.org\/(?:abs|pdf|html)\/))?(?:10\.48550\/arxiv\.|arxiv:|\d{4}\.\d{4,5}(?:v\d+)?(?:\.pdf)?$)/i.test(id.trim())||
@@ -36,5 +36,5 @@ export function arxiv(p:SourceInfo){
 export function accepts(p:SourceInfo,scope:Scope){
   if(scope.hideArxiv&&arxiv(p))return false
   if(!scope.selected)return true
-  return (!p.kind||p.kind==='Paper'||p.kind==='Journal article')&&!arxiv(p)&&!!selectedVenue(p.journal||p.venue,p.issns)
+  return p.publicationType!=='other'&&(!p.kind||p.kind==='Paper'||p.kind==='Journal article')&&!arxiv(p)&&!!selectedVenue(p.journal||p.venue,p.issns)
 }

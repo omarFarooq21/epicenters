@@ -1,5 +1,6 @@
 export type Kind = 'Paper' | 'Article' | 'Repository'
 export type Source = {
+  publicationType?:'journal'|'other',provider?:'OpenAlex'|'Crossref'|'GitHub'|'Hacker News',issns?:string[],topic?:{id:string,name:string},
   journal?:string, title:string, url:string, kind:Kind, date:string, orgs:string[], detail:string,
   context:string, discussion?:string, stars?:number, points?:number, dateBasis?:string, firstAuthorId?:string
 }

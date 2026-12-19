@@ -65,3 +65,10 @@ export function reconcile(items:Paper[],changes:Paper[],index:Map<string,Paper>)
  while(i<fresh.length)next.push(fresh[i++])
  return next
 }
+
+// The registration history picker works in inclusive UTC minutes.
+export function registrationRange(latest:number,now=Date.now()){
+ const through=Math.min(latest||now,now)
+ const stamp=(n:number)=>new Date(n).toISOString().slice(0,16)
+ return {through:stamp(through),from:stamp(through-360*minute)}
+}

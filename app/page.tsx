@@ -245,7 +245,7 @@ export default function Terminal(){
    clearSelection();latest();changeSpan(value as Span)
  }
  function showHistory(from:number,to:number){
-   openHistory(false);clearSelection();latest();changeBasis('registered')
+   openHistory(false);clearSelection();latest();sort(false);changeBasis('registered')
    setCustom({from,to});changeSpan('custom')
  }
  function exportData(){

@@ -4,9 +4,7 @@ import {scopeEdition} from '../lib/publication-scope'
 import {arxiv} from '../lib/venues'
 import {useScope} from './Scope'
 import {validEntry,type Snapshot} from '../lib/blogs'
-import {dedupe,readEdition,validWatch,type Edition,type Source,type Watch} from '../lib/signals'
-import {loadModel,searchIndex,type readModel} from '../lib/semantic'
-import type {Paper} from '../lib/research'
+import {readEdition,validWatch,type Edition,type Source,type Watch} from '../lib/signals'
 
 const origin='https://raw.githubusercontent.com/omarFarooq21/epicenters/'
 const cacheKey='epicenters.intelligence.v1'
@@ -115,26 +113,4 @@ export function useWatches(){
     finally{setPending(false)}
   }
   return {watches,pending,failed,toggle,retry:()=>update(n=>n+1)}
-}
-
-export function useSearch(active:boolean,samples:Source[],stories:Source[],papers:Paper[]){
-  const [encode,setEncode]=useState<ReturnType<typeof readModel>>()
-  const [offline,setOffline]=useState(false)
-  useEffect(()=>{
-    if(!active || encode)return
-    let present=true
-    loadModel().then(fn=>{if(present){setEncode(()=>fn);setOffline(false)}})
-      .catch(()=>{if(present)setOffline(true)})
-    return ()=>{present=false}
-  },[active,encode])
-  const index=useMemo(()=>{
-    if(!active)return
-    const registrations=papers.slice(0,5000).map((paper):Source=>({
-      kind:'Paper',title:paper.title,date:new Date(paper.time).toISOString().slice(0,10),dateBasis:'Registered',
-      detail:[paper.author,paper.affiliation,paper.journal].filter(Boolean).join(' · '),
-      url:'https://doi.org/'+paper.doi,orgs:[],context:''
-    }))
-    return searchIndex(dedupe([...samples,...stories,...registrations]),encode)
-  },[active,samples,stories,papers,encode])
-  return {index,mode:encode?'Semantic + keyword':offline?'Keyword only · model unavailable':'Keyword · loading semantic model…'}
 }
