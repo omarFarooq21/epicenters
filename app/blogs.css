@@ -92,3 +92,16 @@
   .blogs .toolbar h1 svg{display:none}
   .sections a{padding:4px 5px}
 }
+.readingInterests{margin-top:10px;font:400 .875rem/1.45 Plex,Arial,sans-serif}
+.readingInterests summary{cursor:pointer;color:var(--cyan)}
+.readingInterests p{margin:8px 0 0;color:#aab8c7}
+.readingPicks{padding:16px 18px;background:#111d28;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+.readingPicks h2{color:#ffa354;font-size:1rem}
+.readingPicks a{display:block;font:500 1rem/1.4 Plex,Arial,sans-serif;margin-top:12px}
+.readingPicks small{display:block;margin-bottom:3px;color:#aab8c7;font:400 .8rem/1.4 var(--font)}
+.readingPicks svg{display:inline;vertical-align:middle}
+@media(max-width:800px){
+  .blogs .workspace.with-reading{display:flex;flex-direction:column}
+  .blogs .with-reading .feed{order:-1}
+  .blogs .with-reading .mapcol{flex-shrink:0}
+}

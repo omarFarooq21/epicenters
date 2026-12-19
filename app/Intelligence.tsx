@@ -1,22 +1,26 @@
 'use client'
 import React,{useEffect,useMemo,useRef,useState} from 'react'
-import {ArrowUpRight,BookOpen,Building2,Check,ChevronRight,Code2,Newspaper,Plus,Radio,Star,TrendingUp,X} from 'lucide-react'
+import {ArrowUpRight,BookOpen,Box,Building2,Check,ChevronRight,Code2,Newspaper,Plus,Radio,Star,TrendingUp,X} from 'lucide-react'
 import type {Paper} from '../lib/research'
 import {change,compareMomentum,dedupe,directory,highlights,type Kind,type Momentum,type Source,type Watch} from '../lib/signals'
 import {useRadar} from './useRadar'
 import {radarId,number,percent,periodLabel,signalLabel} from '../lib/radar'
 import {useSearch} from './useDiscovery'
+import {mixedResults,type Provider} from '../lib/discovery'
+import {inferCategory} from '../lib/interests'
+import {usePaperInterest} from './useInterests'
 import {accountSync,useEdition,useWatches} from './useIntelligence'
 
 const external={target:'_blank',rel:'noopener noreferrer'}
-const kinds:Kind[]=['Paper','Repository','Article']
-const label={Paper:'Research',Repository:'GitHub',Article:'Articles'}
-const icon={Paper:BookOpen,Repository:Code2,Article:Newspaper}
-const basis={Paper:'Published',Repository:'Created',Article:'Submitted'}
+const kinds:Kind[]=['Paper','Article','Repository','Hugging Face']
+const label={Paper:'Research',Repository:'GitHub',Article:'Blogs & articles','Hugging Face':'Hugging Face'}
+const icon={Paper:BookOpen,Repository:Code2,Article:Newspaper,'Hugging Face':Box}
+const basis={Paper:'Published',Repository:'Created',Article:'Submitted','Hugging Face':'Created'}
+const waiting:Record<Kind,Provider[]>={Paper:['OpenAlex','Crossref'],Repository:['GitHub'],Article:['Hacker News'],'Hugging Face':['HF models','HF datasets','HF Spaces']}
 const sections=['Daily brief','Trends','Organizations'] as const
 const tabs=[Radio,TrendingUp,Building2]
 type Section=typeof sections[number]
-type Props={papers:Paper[],query:string,onQuery:(s:string)=>void}
+type Props={papers:Paper[],query:string,onQuery:(s:string)=>void,submitted:boolean,typed:boolean}
 const dateLabel=(date:string)=>new Date(date+'T00:00:00Z').toLocaleDateString('en-GB',{day:'numeric',month:'short',timeZone:'UTC'})
 const watchID=(w:Watch)=>w.kind+'|'+w.value.toLowerCase()
 const streams={papers:'Research',repos:'GitHub',articles:'HN links'}
@@ -34,7 +38,7 @@ function Entry({row,open}:{row:Source,open:(w:Watch)=>void}){
   const Icon=icon[row.kind]
   return <article className="i-entry">
     <div className="i-meta"><Icon size={15}/><b>{label[row.kind]}</b>
-      {row.provider&&<span>{row.provider}</span>}
+      {row.resource?<span>{row.resource} · Topic match</span>:row.provider&&row.provider!==label[row.kind]&&<span>{row.provider}</span>}
       {row.date&&<span>{row.dateBasis||basis[row.kind]} {dateLabel(row.date)} {row.date.slice(0,4)}</span>}
       {row.discussion && /^https:\/\/news\.ycombinator\.com\/item\?id=\d+$/.test(row.discussion) && <a href={row.discussion} {...external}>Discussion ↗</a>}
     </div>
@@ -47,20 +51,22 @@ function Entry({row,open}:{row:Source,open:(w:Watch)=>void}){
   </article>
 }
 
-function Results({rows,open,loading=false}:{rows:Source[],open:(w:Watch)=>void,loading?:boolean}){
+function Results({rows,open,pending=[],mixed=false}:{rows:Source[],open:(w:Watch)=>void,pending?:Provider[],mixed?:boolean}){
   const [kind,pick]=useState<Kind|'All'>('All')
   const [limit,more]=useState(15)
-  const shown=kind==='All'?rows:rows.filter(r=>r.kind===kind)
+  const shown=kind==='All'?(mixed?mixedResults(rows):rows):rows.filter(r=>r.kind===kind)
+  const loading=(k:Kind|'All')=>k==='All'?pending.length>0:waiting[k].some(p=>pending.includes(p))
+  const count=(k:Kind|'All')=>k==='All'?rows.length:rows.filter(r=>r.kind===k).length
   return <>
-    <div className="i-chips i-filter">{(['All',...kinds] as const).map(k=><button key={k}
-      aria-pressed={kind===k} onClick={()=>{pick(k);more(15)}}>{k==='All'?'All':label[k]} {k==='All'?rows.length:rows.filter(r=>r.kind===k).length}</button>)}</div>
+    <div className="i-chips i-filter">{(['All',...kinds] as const).map(k=>k==='Hugging Face'&&kind!==k&&!count(k)&&!loading(k)?null:<button key={k}
+      aria-pressed={kind===k} onClick={()=>{pick(k);more(15)}}>{k==='All'?'All':label[k]} {count(k)||(loading(k)?'…':0)}</button>)}</div>
     {shown.slice(0,limit).map(r=><Entry key={r.url} row={r} open={open}/>)}
     {shown.length>limit&&<button className="i-action" onClick={()=>more(limit+15)}>Show more</button>}
-    {!shown.length&&!loading&&<p className="i-muted">No matches in this selection. Try another term or source.</p>}
+    {!shown.length&&!loading(kind)&&<p className="i-muted">No matches in this selection. Try another term or source.</p>}
   </>
 }
 
-export default function Intelligence({papers,query,onQuery}:Props){
+export default function Intelligence({papers,query,onQuery,submitted,typed}:Props){
   const {edition,stories,unavailable,blogsOffline,retry}=useEdition()
   const watches=useWatches()
   const resolveRadar=(w:Watch)=>w.kind==='topic'?radarId(w.value):undefined
@@ -75,7 +81,9 @@ export default function Intelligence({papers,query,onQuery}:Props){
   const profiles=useMemo(()=>directory(dedupe([...samples,...stories])),[samples,stories])
   const sorted=useMemo(()=>Array.from(profiles.keys()).sort((a,b)=>profiles.get(b)!.length-profiles.get(a)!.length||a.localeCompare(b)),[profiles])
   const names=sorted.filter(n=>n.toLowerCase().includes(filter.toLowerCase().trim()))
-  const {index,mode,live,results}=useSearch(q,watches.watches.some(w=>w.kind==='search'),samples,stories,papers)
+  const {index,mode,live,results}=useSearch(q,watches.watches.some(w=>w.kind==='search'),samples,stories,papers,submitted)
+  const category=typed?inferCategory(q,results.filter(r=>r.kind==='Paper')):undefined
+  usePaperInterest(q,category,submitted,results)
   // Wait for a matched OpenAlex topic before downloading and preparing the full Radar atlas.
   const {atlas}=useRadar(results.some(r=>r.topic)||watches.watches.some(resolveRadar))
   const radarTopic=(w:Watch)=>atlas?.rows.find(t=>t.id===resolveRadar(w))
@@ -120,7 +128,7 @@ export default function Intelligence({papers,query,onQuery}:Props){
   }
   const lastDay=edition?new Date(Date.parse(edition.middle)-86400000).toISOString().slice(0,10):''
   const range=edition && dateLabel(edition.start)+' – '+dateLabel(lastDay)+' vs '+dateLabel(edition.middle)+' – '+dateLabel(edition.end)+', '+edition.end.slice(0,4)+' UTC'
-  return <div className="i-shell">
+  return <div className={'i-shell'+(q?' i-searching':'')}>
     <aside className="i-side">
       <nav aria-label="Intelligence views">{sections.map((s,i)=>{
         const Icon=tabs[i]
@@ -163,19 +171,14 @@ export default function Intelligence({papers,query,onQuery}:Props){
             {liveToggle}
           </div>
           {live.enabled&&live.active&&live.terms.length>1&&<div className="i-alias">Also searching for {live.terms.slice(1,4).map(s=>s==='mimo'?'MIMO':s).join(' · ')}</div>}
-          <div role="status" className="i-live-status">
-            {!live.enabled?'On this device only':!live.active?'Enter at least two letters or digits for live results.':
-              live.pending.length?'Searching '+live.pending.join(', ')+'…':
-              !live.available.length?'Showing local results only.':
-              'Local results and '+live.available.join(' · ')}
-          </div>
+          <div role="status" className="i-live-status">{live.status}</div>
           {live.failed.length>0&&<div className="i-failure">{live.failed.join(', ')} unavailable. <button onClick={live.retry}>Retry</button></div>}
           {topics.length>0&&<details className="i-related"><summary>Related Radar topics ({topics.length})</summary>
             {topics.map(t=><a key={t.id} href={'#radar/'+t.id}>{t.name} →</a>)}
           </details>}
         </div>}
         {blogsOffline&&focus.kind!=='topic'&&<p className="i-warning">Rising now couldn’t refresh.</p>}
-        <Results key={watchID(focus)} rows={focus.kind==='search'?results:matches(focus)} open={open} loading={!!live.pending.length}/>
+        <Results key={watchID(focus)} rows={focus.kind==='search'?results:matches(focus)} open={open} pending={live.pending} mixed={focus.kind==='search'}/>
         {focus.kind==='search'&&live.more&&<button className="i-action i-more-online" disabled={live.pending.includes(live.provider)} onClick={live.next}>
           Search more papers on {live.provider}
         </button>}
@@ -222,7 +225,8 @@ export default function Intelligence({papers,query,onQuery}:Props){
         })}
       </section>}
       <details className="i-method"><summary>About these numbers</summary>
-        <p>Live search sends the active search terms to OpenAlex, GitHub and Hacker News via Algolia after a short pause. Crossref is the backup for papers. Turn off Live search for local results only. Searches include older work, with no institution or map pin required. The counts above reflect retrieved matches after filters. More results may exist.</p>
+        <p>Live search sends search terms to OpenAlex, GitHub, Hacker News via Algolia and Hugging Face when you press Enter or pause typing. Crossref is the backup for papers. Turn off Live search for local results only. Counts reflect the matches retrieved after filters.</p>
+        <p>All shows one leading result per source type first. Blogs, code, models, datasets and Spaces match the topic. Check the original source for a link to a specific paper. Paper searches can personalize <a href="#blogs">Blogs</a> using broad categories saved in this browser. You can clear or disable them there.</p>
         <p>Saved searches in your daily brief use loaded records. Open one to run a live search. Search results and related Radar topics do not change trend totals.</p>
         <p>Every day the index compares two complete 14-day periods. OpenAlex counts title matches by publication date, including preprints and datasets. GitHub counts new non-fork repositories by topic tag. Hacker News counts distinct linked stories matching a topic with 10 or more points by submission date. Recent publications may take longer to appear.</p>
         <p>A rise requires at least 5 recent items, an increase of 25% and 3 items, and a gain of at least twice the square root of the two counts combined. This last check screens out small fluctuations. Two periods can show growth but cannot establish acceleration or predict what happens next.</p>

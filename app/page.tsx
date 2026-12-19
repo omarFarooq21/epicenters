@@ -7,6 +7,8 @@ import {accepts,defaults,journalMatches,type Scope} from '../lib/venues'
 import MapMenu from './MapMenu'
 import World,{cluster,type City} from './World'
 import Blogs from './Blogs'
+import {inferCategory} from '../lib/interests'
+import {usePaperInterest} from './useInterests'
 import Intelligence from './Intelligence'
 import Radar from './Radar'
 import {bases,dated,timeGrid,binCounts,formatEdge,rangeLabel,type Grid,type Range,type Basis,type Span} from '../lib/timeline'
@@ -152,6 +154,8 @@ export default function Terminal(){
  const [radarQuery,queryRadar]=useState('')
  const [intel,setIntel]=useState(false)
  const [intelQuery,setIntelQuery]=useState('')
+ const [intent,setIntent]=useState<'link'|'typing'|'submit'>('link')
+ function openSearch(term:string){setIntelQuery(term);setIntent('link')}
  const [blogs,setBlogs]=useState(false)
  const [blogQuery,setBlogQuery]=useState('')
  useEffect(()=>{
@@ -163,7 +167,7 @@ export default function Terminal(){
      const match=/^#radar(?:\/(T\d+))?$/.exec(hash)
      setRadar(!!match)
      setTopicId(match?.[1]||'')
-     if(insights)setIntelQuery((new URLSearchParams(params).get('q')||'').slice(0,180))
+     if(insights)openSearch((new URLSearchParams(params).get('q')||'').slice(0,180))
      if(!match)queryRadar('')
      setBlogs(active)
      setIntel(insights)
@@ -232,6 +236,8 @@ export default function Terminal(){
  },[windowed,opening])
  const results=useMemo(()=>!totalFilters&&!deferredQuery?windowed:windowed.filter(matcher(filters,deferredQuery,saved)),[windowed,deferredQuery,filters,saved,totalFilters])
  const shown=useMemo(()=>before>=end?results:results.slice(olderThan(results,before)),[results,before,end])
+ const mapSearch=!blogs&&!intel&&!radar&&journalTerm===null&&deferredQuery===query?query.trim():''
+ usePaperInterest(query,mapSearch?inferCategory(mapSearch,shown):undefined)
  function page(next:number){clearSelection();freeze(null);animate(false);jump(null);move(next===newest?0:next)}
  function setTick(n:number){clearSelection();latest();changeSpan(n?'bars':'loaded');intervalChange(n);save('interval',n)}
  function setBasis(b:Basis){
@@ -358,7 +364,10 @@ export default function Terminal(){
    </nav>
    {radar ? <div className="search"><Search size={18}/><input aria-label="Search Radar" placeholder="Search topics, fields and emerging phrases…" value={radarQuery} onChange={e=>{queryRadar(e.target.value);if(topicId)location.hash='radar'}} onKeyDown={e=>{if(e.key==='Escape')queryRadar('')}}/>
      {radarQuery&&<button aria-label="Clear search" onClick={()=>queryRadar('')}><X size={17}/></button>}
-   </div> : intel ? <div className="search"><Search size={18}/><input type="text" maxLength={180} aria-label="Semantic search" placeholder="Search by meaning across papers, blogs and code…" value={intelQuery} onChange={e=>setIntelQuery(e.target.value)} onKeyDown={e=>{if(e.key==='Escape')setIntelQuery('')}}/>
+   </div> : intel ? <div className="search"><Search size={18}/><input type="text" maxLength={180} aria-label="Semantic search" placeholder="Search by meaning across papers, blogs and code…" value={intelQuery} onChange={e=>{setIntelQuery(e.target.value);setIntent('typing')}} onKeyDown={e=>{
+       if(e.key==='Escape')openSearch('')
+       if(e.key==='Enter'&&!e.nativeEvent.isComposing){setIntent('submit');e.currentTarget.blur()}
+     }}/>
      {intelQuery&&<button aria-label="Clear search" onClick={()=>setIntelQuery('')}><X size={17}/></button>}
    </div> : blogs ? <div className="search"><Search size={18}/><input aria-label="Search articles and publishers" placeholder="Search articles, publishers, cities…" value={blogQuery} onChange={e=>setBlogQuery(e.target.value)}/>
      {blogQuery&&<button aria-label="Clear search" onClick={()=>setBlogQuery('')}><X size={17}/></button>}
@@ -368,7 +377,7 @@ export default function Terminal(){
    {!blogs&&!intel&&!radar&&<button className="map-help" aria-label="About Epicenters" title="About and shortcuts (?)" onClick={()=>help(true)}><CircleHelp size={20}/></button>}
    </header>
    {(intel||radar)&&<ScopeBar change={changeScope} aggregate/>}
-   {radar ? <Radar query={radarQuery} setQuery={queryRadar} id={topicId}/> : intel ? <Intelligence papers={journalPapers} query={intelQuery} onQuery={setIntelQuery}/> : blogs ? <Blogs query={blogQuery} clearQuery={()=>setBlogQuery('')}/> : <>
+   {radar ? <Radar query={radarQuery} setQuery={queryRadar} id={topicId}/> : intel ? <Intelligence papers={journalPapers} query={intelQuery} onQuery={openSearch} submitted={intent!=='typing'} typed={intent!=='link'}/> : blogs ? <Blogs query={blogQuery} clearQuery={()=>setBlogQuery('')}/> : <>
   <div className="workspace">
    <section className="mapcol">
     <div className="map-actions">

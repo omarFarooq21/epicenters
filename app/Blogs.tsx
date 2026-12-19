@@ -1,7 +1,13 @@
 'use client'
 import React,{useEffect,useMemo,useRef,useState} from 'react'
-import {Bookmark,Check,Globe2,MapPin,Pin,RefreshCw,Tag,TrendingUp,X} from 'lucide-react'
+import {ArrowUpRight,Bookmark,Check,Globe2,MapPin,Pin,RefreshCw,Tag,TrendingUp,X} from 'lucide-react'
 import World from './World'
+import {useBlogInterests} from './useInterests'
+import {blogCache,publisherCache,savedArticles} from './useIntelligence'
+import {storagePrefix} from '../lib/browser'
+import {favorites,readingPicks} from '../lib/interests'
+import {useScope} from './Scope'
+import {arxiv} from '../lib/venues'
 import {cityOf,elapsed,groupCities,matches,personalize,readVotes,signed,timestamp,validEntry,
   type Article,type Publisher,type Ranking,type Snapshot,type Votes} from '../lib/blogs'
 import {locations} from '../lib/publishers'
@@ -38,7 +44,7 @@ function useBlogData(rising:boolean) {
         setDaily(prev=>prev && prev.generated>value.generated ? prev : {generated:value.generated,publishers})
       }
     }
-    const key='epicenters.blogs.'+file
+    const key=rising?blogCache:publisherCache
     try {const saved=localStorage.getItem(key); if(saved)accept(JSON.parse(saved))} catch {}
     async function refresh(){
       if(document.hidden || busy || controller.signal.aborted)return
@@ -122,6 +128,11 @@ export default function Blogs({query,clearQuery}:{query:string,clearQuery:()=>vo
   const {feed,daily,error,loading,now,refresh}=useBlogData(rising)
   const [onlyEvidence,evidence]=useState(false)
   const [votes,saveVotes]=useState<Votes>(readVotes)
+  const preferences=useBlogInterests()
+  const {profile,matched}=preferences
+  const topicsOfInterest=favorites(profile)
+  const [edition]=useState(savedArticles)
+  const {hideArxiv}=useScope()
   const [topic,filter]=useState('')
   const [city,pick]=useState('')
   const [hot,highlight]=useState('')
@@ -131,9 +142,9 @@ export default function Blogs({query,clearQuery}:{query:string,clearQuery:()=>vo
   const generated=rising?feed?.generated:daily?.generated
   const delayed=!!generated && (error || now-generated>(rising?15*60000:26*3600000))
   const items=useMemo(()=>{
-    const source=rising?personalize(feed?.articles || [],votes,onlyEvidence,now):daily?.publishers || []
+    const source=rising?personalize(feed?.articles || [],votes,onlyEvidence,now,profile):daily?.publishers || []
     return source.filter(row=>matches(row,query,topic))
-  },[rising,feed,daily,query,topic,votes,onlyEvidence,now])
+  },[rising,feed,daily,query,topic,votes,onlyEvidence,now,profile])
   const {mapped,groups}=useMemo(()=>groupCities(items),[items])
   const selected=groups.find(g=>g.id===city)
   const rows=selected?items.filter(row=>cityOf(row.domain)===city):items
@@ -151,7 +162,7 @@ export default function Blogs({query,clearQuery}:{query:string,clearQuery:()=>vo
   }
   function remember(next:Votes){
     saveVotes(next)
-    try {localStorage.setItem('epicenters.reading.v1',JSON.stringify(next))} catch {}
+    try {localStorage.setItem(storagePrefix+'reading.v1',JSON.stringify(next))} catch {}
   }
   function mark(a:Article,vote:number){
     const next={...votes}
@@ -160,9 +171,20 @@ export default function Blogs({query,clearQuery}:{query:string,clearQuery:()=>vo
     remember(next)
   }
   const hasFilters=query || topic || selected || (rising && onlyEvidence)
+  const blocked=new Set(feed?.articles.map(row=>row.url))
+  const allowed=(row:{url:string})=>{
+    if(hideArxiv&&arxiv(row))return false
+    try{
+      const url=new URL(row.url)
+      const key=url.hostname.replace(/^www\./,'')+url.pathname.replace(/\/$/,'')+url.search
+      return votes[key]?.vote!==-1
+    }catch{return false}
+  }
+  const picks=rising&&!hasFilters&&preferences.enabled?
+    readingPicks(profile,matched.filter(allowed),edition.filter(allowed),blocked):[]
   function clear(){clearQuery();filter('');pick('');evidence(false)}
   return <>
-    <div className="workspace">
+    <div className={'workspace'+(picks.length?' with-reading':'')}>
       <section className="mapcol" aria-label="Blog map">
         <div className="toolbar">
           <h1><Globe2 size={20}/>Blog map</h1>
@@ -205,11 +227,26 @@ export default function Blogs({query,clearQuery}:{query:string,clearQuery:()=>vo
           {rising && !!feed?.failed.length && <div>Unavailable sources · {feed.failed.join(', ')}</div>}
           {rising && <div className="postFilters">
             <label><input type="checkbox" checked={onlyEvidence} onChange={e=>evidence(e.target.checked)}/>Text evidence only</label>
-            {!!Object.keys(votes).length && <button onClick={()=>remember({})}>Reset preferences</button>}
+            {!!Object.keys(votes).length && <button onClick={()=>remember({})}>Reset votes</button>}
           </div>}
+          {rising&&<details className="readingInterests">
+            <summary>{!preferences.enabled?'Paper search preferences off':topicsOfInterest.length?'Your interests · '+topicsOfInterest.slice(0,2).join(' · '):'Personalize blogs from paper searches'}</summary>
+            <div className="postFilters">
+              <label><input type="checkbox" checked={preferences.enabled} onChange={preferences.toggle}/>Use paper searches</label>
+              {!!topicsOfInterest.length&&<button onClick={preferences.clear}>Clear interests</button>}
+            </div>
+            {topicsOfInterest.length>2&&<p>{topicsOfInterest.join(' · ')}</p>}
+            <p>Matching papers help suggest articles and move related posts up the list. This browser keeps broad categories for up to 30 days. Switching this off clears them. Your votes stay separate.</p>
+          </details>}
           {selected && <button className="clearPlace" onClick={()=>pick('')}>{selected.place[0]} · {rows.length}<X size={14}/></button>}
         </div>
         <div className="blogList" ref={panel}>
+          {!!picks.length&&<section aria-label="Related reading" className="readingPicks">
+            <h2>From your paper searches</h2>
+            {picks.map(row=><a key={row.url} href={row.url} {...external}>
+              <small>{new URL(row.url).hostname.replace(/^www\./,'')} · {row.date||'Article'}</small>{row.title} <ArrowUpRight size={14}/>
+            </a>)}
+          </section>}
           {!rising && !hasFilters && <a className="pinned" href="https://hamzamawazkhan.github.io/" {...external}>
             <Pin size={16}/>Hamza Mawaz Khan<span>Pinned</span>
           </a>}

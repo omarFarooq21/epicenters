@@ -3,17 +3,38 @@ import {useEffect,useMemo,useState} from 'react'
 import {scopeEdition} from '../lib/publication-scope'
 import {arxiv} from '../lib/venues'
 import {useScope} from './Scope'
-import {validEntry,type Snapshot} from '../lib/blogs'
+import {validEntry,type Snapshot,type Ranking} from '../lib/blogs'
+import {storagePrefix} from '../lib/browser'
 import {readEdition,validWatch,type Edition,type Source,type Watch} from '../lib/signals'
 
 const origin='https://raw.githubusercontent.com/omarFarooq21/epicenters/'
-const cacheKey='epicenters.intelligence.v1'
-const watchesKey='epicenters.watches.v1'
+const cacheKey=storagePrefix+'intelligence.v1'
+const watchesKey=storagePrefix+'watches.v1'
 export const accountSync=false
 
-export function useEdition(){
+export const blogCache=storagePrefix+'blogs.rising.json'
+export const publisherCache=storagePrefix+'blogs.publishers.json'
+function publisherLinks(data:Ranking):Source[]{
+  if(!Number.isFinite(data?.generated)||!Array.isArray(data.publishers))throw Error('Missing publishers')
+  return data.publishers.filter(p=>validEntry(p)&&/^\d+$/.test(p.id)&&Number.isInteger(p.rank)).map(p=>({
+    kind:'Article',date:'',title:p.title,url:p.url,detail:p.domain+' · Publisher selection',
+    orgs:[],context:'',discussion:'https://news.ycombinator.com/item?id='+p.id
+  }))
+}
+export function savedArticles(){
+  const rows:Source[]=[]
+  try{
+    const edition=readEdition(JSON.parse(localStorage.getItem(cacheKey)||'null'))
+    rows.push(...edition.signals.flatMap(s=>s.items.filter(row=>row.kind==='Article')))
+  }catch{}
+  try{rows.push(...publisherLinks(JSON.parse(localStorage.getItem(publisherCache)||'null')))}catch{}
+  return rows
+}
+
+export function useEdition(base='./'){
   const [edition,setEdition]=useState<Edition>()
   const [stories,setStories]=useState<Source[]>([])
+  const [links,setLinks]=useState<Source[]>([])
   const [unavailable,setUnavailable]=useState(false)
   const [blogsOffline,setBlogsOffline]=useState(false)
   const [cycle,setCycle]=useState(0)
@@ -30,11 +51,37 @@ export function useEdition(){
       if(!res.ok)throw Error('Feed unavailable')
       return res.json() as Promise<T>
     }
-    fetch('./intelligence-seed.json',{signal}).then(r=>r.json()).then(data=>{
+    fetch(base+'intelligence-seed.json',{signal}).then(r=>r.json()).then(data=>{
       if(!signal.aborted)accept(readEdition(data as Edition))
     }).catch(()=>{})
+    let newest=0,ranked=0
+    function acceptStories(data:Snapshot){
+      if(!Number.isFinite(data.generated)||!Array.isArray(data.articles))throw Error('Missing stories')
+      if(data.generated<newest)return
+      newest=data.generated
+      setStories(data.articles.filter(a=>validEntry(a)&&Number.isFinite(a.activityTime)).map(a=>({
+        kind:'Article',date:new Date(a.activityTime).toISOString().slice(0,10),title:a.title,
+        url:a.url,detail:a.domain+' · '+a.topic,context:'',dateBasis:'Blog activity',
+        discussion:a.discussion||undefined,orgs:[a.domain]
+      })))
+    }
+    try{
+      const cached=localStorage.getItem(blogCache)
+      if(cached)acceptStories(JSON.parse(cached))
+    }catch{}
+    try{
+      const cached=JSON.parse(localStorage.getItem(publisherCache)||'null')
+      setLinks(publisherLinks(cached))
+      ranked=cached.generated
+    }catch{}
     function refresh(){
       if(document.hidden)return
+      if(Date.now()-ranked>86400000)get<Ranking>('rising-data/public/publishers.json').then(data=>{
+        if(signal.aborted||data.generated<ranked)return
+        setLinks(publisherLinks(data))
+        ranked=data.generated
+        try{localStorage.setItem(publisherCache,JSON.stringify(data))}catch{}
+      }).catch(()=>{})
       get<Edition>('intelligence-data/public/intelligence.json').then(data=>{
         if(signal.aborted)return
         const current=readEdition(data)
@@ -44,11 +91,8 @@ export function useEdition(){
       }).catch(()=>{if(!signal.aborted)setUnavailable(true)})
       get<Snapshot>('rising-data/public/rising.json').then(data=>{
         if(signal.aborted)return
-        setStories(data.articles.filter(a=>validEntry(a) && Number.isFinite(a.activityTime)).map(a=>({
-          kind:'Article',date:new Date(a.activityTime).toISOString().slice(0,10),title:a.title,
-          url:a.url,detail:a.domain+' · '+a.topic,context:'',dateBasis:'Blog activity',
-          discussion:a.discussion||undefined,orgs:[a.domain]
-        })))
+        acceptStories(data)
+        if(data.generated===newest)try{localStorage.setItem(blogCache,JSON.stringify(data))}catch{}
         setBlogsOffline(false)
       }).catch(()=>{if(!signal.aborted)setBlogsOffline(true)})
     }
@@ -56,10 +100,10 @@ export function useEdition(){
     const id=setInterval(refresh,30*60*1000)
     document.addEventListener('visibilitychange',refresh)
     return ()=>{clearInterval(id);controller.abort();document.removeEventListener('visibilitychange',refresh)}
-  },[cycle])
+  },[cycle,base])
   const scope=useScope()
   const visible=useMemo(()=>edition&&scopeEdition(edition,scope),[scope,edition])
-  const articles=useMemo(()=>scope.hideArxiv?stories.filter(s=>!arxiv(s)):stories,[scope,stories])
+  const articles=useMemo(()=>stories.concat(links).filter(s=>!scope.hideArxiv||!arxiv(s)),[scope,stories,links])
   return {edition:visible,stories:articles,unavailable,blogsOffline,retry:()=>setCycle(n=>n+1)}
 }
 

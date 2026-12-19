@@ -138,3 +138,11 @@
 .i-related a:hover{text-decoration:underline}
 .i-more-online{margin:12px 0 10px 8px;white-space:normal}
 .i-entry .i-title{overflow-wrap:anywhere}
+@media(max-width:800px){
+  .i-searching .i-watches,.i-searching .i-topics,.i-searching .i-kicker{display:none}
+  .i-searching .i-content{padding-top:10px}
+  .i-searching .i-content section>.i-back{padding-bottom:8px}
+  .i-searching .i-discovery{margin:6px 0 8px;line-height:1.35;font-size:.81rem}
+  .i-searching .i-filter{padding-bottom:8px}
+  .i-searching .i-entry{padding:12px 0}
+}

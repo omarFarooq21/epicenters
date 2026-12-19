@@ -1,5 +1,7 @@
 import {cityKey, norm} from './research'
 import {locations} from './publishers'
+import {blogAffinity,type Interests} from './interests'
+import {storagePrefix} from './browser'
 import type {City} from '../app/World'
 
 export type Entry = {
@@ -18,16 +20,20 @@ export type Votes = Record<string,{topic:string, vote:number}>
 
 export function readVotes():Votes {
   try {
-    const saved=JSON.parse(localStorage.getItem('epicenters.reading.v1') || '{}')
+    const saved=JSON.parse(localStorage.getItem(storagePrefix+'reading.v1') || '{}')
     return Object.fromEntries(Object.entries(saved as Votes).filter(([,v])=>
       typeof v?.topic==='string' && (v.vote===1 || v.vote===-1)))
   } catch {return {}}
 }
 
-export function personalize(data:Article[], votes:Votes, onlyEvidence:boolean, now:number) {
+export function personalize(data:Article[], votes:Votes, onlyEvidence:boolean, now:number, profile:Interests={}) {
   const weights=new Map<string,number>()
   for(const {topic,vote} of Object.values(votes)) weights.set(topic,(weights.get(topic)||0)+vote)
-  const score=(a:Article)=>a.score*(1+0.025*Math.max(-4,Math.min(4,weights.get(a.topic)||0)))
+  const score=(a:Article)=>{
+    const vote=Math.max(-4,Math.min(4,weights.get(a.topic)||0))
+    const lift=vote<0?0:Math.min(.08,.02*blogAffinity(profile,a,Math.floor(now/86400000)))
+    return a.score*(1+.025*vote+lift)
+  }
   const items=data.filter(a=>votes[a.key]?.vote!==-1 && (!onlyEvidence || a.evidenceBased) &&
     a.activityTime<=now && now-a.activityTime<86400000)
   // Reapply the publisher limit after dismissals and personalization.
