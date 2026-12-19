@@ -3,7 +3,7 @@ import {useScope} from './Scope'
 import {scopeEvidence} from '../lib/publication-scope'
 import {useEffect,useMemo,useState} from 'react'
 import {backtest,checkAtlas,ranking,type Atlas,type Period} from '../lib/radar'
-import {breadth,discover,evidenceParams,normalizeSample,type Evidence} from '../lib/evidence'
+import {prioritize,discover,evidenceParams,normalizeSample,type Evidence} from '../lib/evidence'
 import {loadModel} from '../lib/semantic'
 
 const remote='https://raw.githubusercontent.com/omarFarooq21/epicenters/radar-data/public/radar.bin'
@@ -11,13 +11,7 @@ type Snapshot=Atlas & {generated:string,samples:Record<string,Evidence>}
 export function prepare(data:Snapshot){
   checkAtlas(data)
   if(!Number.isFinite(Date.parse(data.generated)) || !data.samples)throw Error('Missing issue')
-  const rows=ranking(data.topics).map(t=>{
-    const sample=data.samples[t.id]
-    const quality=sample?breadth(sample.recent):undefined
-    const group=quality?.label==='Broad sample'?0:quality?2:1
-    return {...t,quality,group}
-  })
-  rows.sort((a,b)=>Number(b.reading.flag)-Number(a.reading.flag) || (a.reading.flag?a.group-b.group:0))
+  const rows=prioritize(ranking(data.topics),data.samples)
   const trials=backtest(data.topics)
   return {...data,rows,trials}
 }
@@ -66,8 +60,7 @@ export function useRadar(active=true){
   const atlas=useMemo(()=>{
     if(!current)return
     const samples=Object.fromEntries(Object.entries(current.samples).map(([id,s])=>[id,scopeEvidence(s,scope)]))
-    const rows=current.rows.map(row=>({...row,quality:samples[row.id]?breadth(samples[row.id].recent):undefined}))
-    return {...current,samples,rows}
+    return {...current,samples}
   },[current,scope])
   return {atlas,offline,retry:()=>refresh(true)}
 }

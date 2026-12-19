@@ -78,6 +78,7 @@
 @media(max-width:800px){
   .i-shell{display:flex;flex-direction:column}
   .i-side{padding:8px 12px;border:0;border-bottom:1px solid var(--line)}
+  .i-topics .r-link{white-space:nowrap;flex-shrink:0}
   .i-side nav,.i-saved,.i-topics{display:flex;flex-direction:row;align-items:center;overflow:auto;gap:6px}
   .i-side nav button,.i-saved>div,.i-topics button{flex-shrink:0;gap:5px;padding:5px 7px;font-size:.86rem;min-height:31px}
   .i-side nav button{flex:1;justify-content:center}

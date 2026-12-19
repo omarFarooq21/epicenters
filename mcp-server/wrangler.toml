@@ -1,0 +1,10 @@
+name = "epicenters-mcp"
+main = "src/index.ts"
+compatibility_date = "2026-05-15"
+compatibility_flags = ["nodejs_compat"]
+
+# No secrets or environment variables required
+# This worker only reads public data from GitHub raw URLs
+
+[observability]
+enabled = true

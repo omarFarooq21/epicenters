@@ -1,5 +1,5 @@
 # Epicenters robots.txt
-# Public site: https://epicenterslabs.com/
+# Public site: https://preview.epicenterslabs.com/
 # Allow all search crawlers and OAI-SearchBot
 
 User-agent: OAI-SearchBot
@@ -32,4 +32,4 @@ Allow: /
 User-agent: *
 Allow: /
 
-Sitemap: https://epicenterslabs.com/sitemap.xml
+Sitemap: https://preview.epicenterslabs.com/sitemap.xml

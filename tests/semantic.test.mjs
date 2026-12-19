@@ -21,3 +21,11 @@ test('semantic matches survive changes of vocabulary',()=>{
   assert.equal(similarity(q,encode('')),0)
   assert.throws(()=>readModel(new ArrayBuffer(16)))
 })
+
+test('short keyword matches require whole words',()=>{
+  const rows=['brain health','chair design','AI-assisted design'].map(title=>({
+    title,kind:'Paper',detail:'',orgs:[],context:'',date:'2026-12-01',
+  }))
+  assert.deepEqual(searchIndex(rows)('AI'),[rows[2]])
+  assert.deepEqual(searchIndex(rows)('AI design'),[rows[2]])
+})

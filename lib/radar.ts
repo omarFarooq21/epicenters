@@ -2,13 +2,20 @@ export type Period=[string,string] // complete UTC dates, inclusive on both ends
 export type Topic={
   id:string,name:string,field:string,sub:string,terms:string[],counts:number[],annual:(number|null)[]
 }
-export type Atlas={asOf:string,windows:Period[],years:Period[],topics:Topic[]}
+export type Monitor={
+  pending:number,missed:number,scored:number,nextEnd:string|null,
+  signals:number,held:number,sustained:number,sustainedHeld:number,raw:number,rawHeld:number
+}
+export type Atlas={asOf:string,windows:Period[],years:Period[],topics:Topic[],monitor?:Monitor}
 export type Reading={
   previous:number,current:number,expected:number,growth:number|null,shareGrowth:number|null,
-  level:number,changeAt:number,flag:boolean,eligible:boolean
+  level:number,changeAt:number,flag:boolean,eligible:boolean,previousLift:number|null,sustained:boolean
 }
 export type Ranked=Topic & {reading:Reading,totals:number[]}
-export type Trial={at:number,signals:number,held:number,eligible:number,allHeld:number}
+export type Comparison={
+  signals:number,held:number,eligible:number,allHeld:number,sustained:number,sustainedHeld:number,rawHeld:number
+}
+export type Trial=Comparison & {at:number}
 
 const DAY=86400000
 const isDate=(s:string)=>/^\d{4}-\d\d-\d\d$/.test(s) && Number.isFinite(Date.parse(s)) && new Date(s).toISOString().slice(0,10)===s
@@ -71,6 +78,10 @@ export function readSignal(values:number[],field:number[],at=values.length-1):Re
   const eligible=prior.every(n=>n>=5) && exposure.every(n=>n>0) && field[at]>0 && previous>=10
   const flag=eligible && current>=30 && current-previous>=10 && (growth??0)>=.15-1e-10 &&
     (shareGrowth??0)>=.25 && level>=3
+  // The preceding period must already have been elevated against the same
+  // frozen field share. A single spike cannot establish sustained momentum.
+  const previousLift=field[at-1]>0?delta(base,previous/field[at-1]):null
+  const sustained=flag && previousLift!==null && previousLift>=.10-1e-10
   // Locate the most likely upward shift within the last five windows by
   // maximizing the two-rate vs one-rate Poisson log-likelihood improvement.
   let changeAt=at,best=-Infinity
@@ -82,7 +93,7 @@ export function readSignal(values:number[],field:number[],at=values.length-1):Re
     const score=gain(a,fa)+gain(b,fb)-gain(a+b,fa+fb)
     if(score>best){best=score;changeAt=at-4+i}
   }
-  return {current,previous,growth,expected,shareGrowth,level,flag,eligible,changeAt}
+  return {current,previous,growth,expected,shareGrowth,level,flag,eligible,changeAt,previousLift,sustained}
 }
 
 export function ranking(topics:Topic[]):Ranked[]{
@@ -90,32 +101,82 @@ export function ranking(topics:Topic[]):Ranked[]{
   return topics.map(t=>{
     const totals=fields.get(t.field)!
     return {...t,totals,reading:readSignal(t.counts,totals)}
-  }).sort((a,b)=>Number(b.reading.flag)-Number(a.reading.flag) ||
+  }).sort((a,b)=>Number(b.reading.sustained)-Number(a.reading.sustained) ||
+    Number(b.reading.flag)-Number(a.reading.flag) ||
     Number(b.reading.eligible)-Number(a.reading.eligible) || b.reading.level-a.reading.level ||
     b.reading.current-a.reading.current || a.id.localeCompare(b.id))
 }
 
-// Freeze the baseline before each candidate period. No subsequent counts
-// enter the detector. Only the outcome uses the next 90-day period.
+export function signalLabel(r:Reading){
+  return r.sustained?'Sustained growth':r.flag?'Growth spike':r.eligible?'Below threshold':'Limited data'
+}
+
+// Make the selections before reading any outcomes. Match the size of the
+// raw percentage-growth shortlist independently at every cutoff.
+export function forecast(topics:Topic[],at=topics[0].counts.length-1,fields=fieldsFor(topics)){
+  const cases=[]
+  const signals:string[]=[],sustained:string[]=[]
+  for(const t of topics){
+    const r=readSignal(t.counts,fields.get(t.field)!,at)
+    if(!r.eligible)continue
+    cases.push({id:t.id,growth:r.growth!,current:r.current,baseline:r.expected/fields.get(t.field)![at]})
+    if(r.flag)signals.push(t.id)
+    if(r.sustained)sustained.push(t.id)
+  }
+  cases.sort((a,b)=>b.growth-a.growth || b.current-a.current || a.id.localeCompare(b.id))
+  const raw=cases.slice(0,sustained.length).map(t=>t.id)
+  return {eligible:cases.length,signals,sustained,raw,cases}
+}
+
+// Only the outcome uses the next 90-day period. Never rank with sample
+// quality here, since historical paper samples are not available.
 export function backtest(topics:Topic[]):Trial[]{
   const fields=fieldsFor(topics)
-  return Array.from({length:Math.max(0,(topics[0]?.counts.length||0)-5)},(_,offset)=>{
-    const at=offset+4
-    let signals=0,held=0,eligible=0,allHeld=0
-    for(const t of topics){
-      const f=fields.get(t.field)!
-      const r=readSignal(t.counts,f,at)
-      if(!r.eligible || !f[at+1])continue
-      const hit=t.counts[at+1]/f[at+1]>=1.2*r.expected/f[at]
-      eligible++
-      if(hit)allHeld++
-      if(!r.flag)continue
-      signals++
-      if(hit)held++
+  const byId=new Map(topics.map(t=>[t.id,t]))
+  const trials:Trial[]=[]
+  for(let at=4;at<(topics[0]?.counts.length||0)-1;at++){
+    const {cases,eligible,signals,sustained,raw}=forecast(topics,at,fields)
+    const hits=new Set<string>()
+    let complete=true
+    for(const {id,baseline} of cases){
+      const t=byId.get(id)!
+      const total=fields.get(t.field)![at+1]
+      if(!total){complete=false;break}
+      if(t.counts[at+1]/total>=1.2*baseline)hits.add(id)
     }
-    return {at,signals,held,eligible,allHeld}
+    if(!complete)continue
+    const held=(ids:string[])=>ids.filter(id=>hits.has(id)).length
+    trials.push({at,eligible,allHeld:hits.size,signals:signals.length,held:held(signals),
+      sustained:sustained.length,sustainedHeld:held(sustained),rawHeld:held(raw)})
+  }
+  return trials
+}
+
+export function summarizeTrials(trials:Trial[]):Comparison{
+  const sum=(key:keyof Comparison)=>trials.reduce((n,t)=>n+t[key],0)
+  return {eligible:sum('eligible'),allHeld:sum('allHeld'),signals:sum('signals'),held:sum('held'),
+    sustained:sum('sustained'),sustainedHeld:sum('sustainedHeld'),rawHeld:sum('rawHeld')}
+}
+
+const normalizeSearch=(s:string)=>s.toLowerCase().normalize('NFKD').replace(/\p{M}/gu,'')
+  .replace(/[^\p{L}\p{N}]+/gu,' ').trim()
+
+export function searchTerms(topic:Topic,clusters:string[]=[]){
+  return ' '+normalizeSearch([topic.name,topic.sub,topic.field,...topic.terms,...clusters].join(' '))+' '
+}
+
+// Match short acronyms as words. A substring search for "AI" also finds
+// topics such as pain management, air quality and railway engineering.
+export function topicQuery(query:string){
+  const words=normalizeSearch(query).split(' ').filter(Boolean)
+  return (id:string,text:string)=>words.every(word=>{
+    if(/^t\d+$/.test(word))return id.toLowerCase()===word
+    if(word==='ai'&&text.includes(' artificial intelligence '))return true
+    if(word==='ml'&&text.includes(' machine learning '))return true
+    return word.length<=3?text.includes(' '+word+' '):text.includes(word)
   })
 }
+
 export const radarKey=(id:string)=>'OpenAlex '+id
 export const radarId=(value:string)=>/^OpenAlex (T\d+)$/.exec(value)?.[1]
 export const number=(n:number)=>n.toLocaleString('en-US')

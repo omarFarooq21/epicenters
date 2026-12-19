@@ -64,3 +64,54 @@ test('unlisted emerging phrases require repeated support and multiple affiliatio
   assert.deepEqual(discover(prior,[...prior,...emerging.map(r=>row(r.title,1))],encode),[])
   assert.deepEqual(discover([...prior,...emerging],[...prior,...emerging],encode),[])
 })
+
+test('sustained growth needs two elevated shares even when the last spike is very large',()=>{
+  const f=Array(5).fill(10000)
+  const spike=readSignal([100,100,100,100,900],f)
+  assert.ok(spike.flag && !spike.sustained)
+  const trend=readSignal([100,100,100,130,220],f)
+  assert.ok(trend.sustained)
+  assert.ok(Math.abs(trend.previousLift-(130/107.5-1))<1e-10)
+  assert.ok(!readSignal([100,100,100,130,220],[10000,10000,10000,13000,10000]).sustained)
+  const ranked=ranking([topic('T1',[100,100,100,130,220]),topic('T2',[100,100,100,100,900]),
+    topic('T3',[9800,9800,9800,9770,8880])])
+  assert.equal(ranked[0].id,'T1')
+})
+
+test('replay compares equal shortlists without using outcomes for selection',async()=>{
+  const {forecast,summarizeTrials}=await import('../lib/radar.ts')
+  const rows=[topic('T1',[100,100,100,130,220,150]),topic('T2',[100,100,100,100,900,100]),
+    topic('T3',[9800,9800,9800,9770,8880,9750])]
+  const picks=forecast(rows,4)
+  assert.deepEqual(picks.sustained,['T1'])
+  assert.deepEqual(picks.raw,['T2'])
+  assert.deepEqual(summarizeTrials(backtest(rows)),{
+    eligible:3,allHeld:1,signals:2,held:1,sustained:1,sustainedHeld:1,rawHeld:0,
+  })
+  rows[0].counts[5]=20
+  rows[1].counts[5]=400
+  assert.deepEqual(forecast(rows,4),picks)
+  assert.equal(backtest(rows)[0].rawHeld,1)
+  assert.equal(backtest(rows)[0].sustainedHeld,0)
+})
+
+test('search resolves topic IDs, acronyms and expanded terms without substring collisions',async()=>{
+  const {searchTerms,topicQuery}=await import('../lib/radar.ts')
+  const row=topic('T1234',[])
+  const find=(q,name)=>topicQuery(q)(row.id,searchTerms({...row,name}))
+  assert.equal(find('AI','Brain and pain'),false)
+  assert.equal(find('AI','AI for health'),true)
+  assert.equal(find('AI','Artificial intelligence in games'),true)
+  assert.equal(find('ML','Machine learning for health'),true)
+  assert.equal(find('t1234','ML'),true)
+  assert.equal(find('T123','ML'),false)
+})
+
+test('repository counts stay separate from the date concentration check',()=>{
+  const sample=['10.48550/arXiv.1234','10.5281/zenodo.123','10.8888/example'].map(id=>({
+    doi:'https://doi.org/'+id,date:'2026-01-01',authors:[],institutes:[],
+  }))
+  const quality=breadth(sample)
+  assert.equal(quality.repositoryCount,2)
+  assert.equal(quality.size,3)
+})

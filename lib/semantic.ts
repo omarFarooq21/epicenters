@@ -81,8 +81,11 @@ export function searchIndex(rows:Source[],encode?:Encoder){
     const terms=query.split(' ')
     const vector=encode?.(input)
     return index.map(({row,text,vector:v})=>{
-      const exact=text.includes(query)
-      const overlap=terms.filter(t=>text.includes(t)).length/terms.length
+      // Short terms such as AI and ML must be words, not fragments of "brain".
+      const padded=' '+text+' '
+      const match=(term:string)=>term.length<=3?padded.includes(' '+term+' '):text.includes(term)
+      const exact=terms.some(t=>t.length<=3)?padded.includes(' '+query+' '):text.includes(query)
+      const overlap=terms.filter(match).length/terms.length
       const cosine=vector && v?similarity(vector,v):0
       const rank=(exact?1:0)+0.4*overlap+cosine
       return {row,rank,relevant:exact || overlap===1 || cosine>=.47}
