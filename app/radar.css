@@ -186,9 +186,9 @@
   .timeline.precise{height:187px}
   .r-heading{gap:5px}.r-head{gap:6px}.r-help{font-size:.78rem}
 }
-.r-spikes{display:flex;align-items:center;gap:8px;font-size:.9rem;color:#c3cede;margin:6px 0 12px;cursor:pointer}
-.r-spikes input{appearance:auto;margin:0;cursor:pointer;accent-color:var(--orange);width:16px;height:16px}
 .r-explain{margin:14px 0;font-size:.94rem;line-height:1.55;color:var(--muted)}
 .r-explain b{color:#e0e9f4}
 .r-explain p+p{margin-top:4px}
 .r-status{flex-wrap:wrap}
+.r-replay{display:block;color:var(--cyan);font-size:.84rem;text-align:left;line-height:1.45;margin:0 0 10px;padding:0}
+.r-replay:hover{text-decoration:underline}

@@ -1,6 +1,6 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
-import { backtest, searchTerms, signalLabel, summarizeTrials, topicQuery, type Atlas } from "../../lib/radar.ts";
+import { includesTopic, radarMethod, replayRows, backtest, searchTerms, signalLabel, summarizeTrials, topicQuery, type Atlas } from "../../lib/radar.ts";
 import { radar } from "./data.ts";
 import { annotations, page, paginate, result } from "./responses.ts";
 
@@ -11,6 +11,8 @@ function describe(row: Row) {
   return {
     id: row.id, name: row.name, field: row.field, status: signalLabel(r),
     url: "https://preview.epicenterslabs.com/#radar/" + row.id,
+    globalRank: row.rank, shortlist: row.shortlist, discovery: row.discovery,
+    last30DayLift: row.lastLift, seasonalLift: row.seasonLift,
     current: r.current, previous: r.previous, expected: r.expected,
     growthRatio: r.growth, previousLift: r.previousLift, currentLift: r.shareGrowth,
     noiseUnits: r.eligible ? r.level : null,
@@ -29,9 +31,9 @@ function coverage(atlas: Atlas) {
 const trials = new WeakMap<Atlas, ReturnType<typeof backtest>>();
 export function registerRadar(server: McpServer) {
   server.registerTool("run_radar", {
-    description: "Rank public OpenAlex topics by sustained growth. Use mode all to search beyond signals. Lift is relative to pooled field share in the preceding four periods. Ratios are fractions. Check inspect_topic before drawing conclusions.",
+    description: "Rank eligible topics. Shortlist (default) takes the top 5%, discovery the top 60% for high recall. Sustained requires two elevated quarters. Signals includes spikes. All searches the full index. Lift is relative to pooled field share in the preceding four periods. Ratios are fractions. Check inspect_topic before drawing conclusions.",
     inputSchema: page.extend({
-      mode: z.enum(["sustained", "signals", "all"]).default("sustained"),
+      mode: z.enum(["shortlist", "discovery", "sustained", "signals", "all"]).default("shortlist"),
       query: z.string().trim().min(1).max(100).optional().describe("Topic ID, keywords, or name"),
       field: z.string().trim().min(1).max(100).optional().describe("Exact field name, ignoring case"),
       broadSampleOnly: z.boolean().default(false),
@@ -40,14 +42,13 @@ export function registerRadar(server: McpServer) {
     const { data: { atlas, generated, rows }, ...source } = await radar();
     const matches = topicQuery(args.query ?? "");
     const filtered = rows.filter(t => {
-      if (args.mode === "sustained" && !t.reading.sustained) return false;
-      if (args.mode === "signals" && !t.reading.flag) return false;
+      if (args.mode !== "all" && !includesTopic(t,args.mode)) return false;
       if (args.field && t.field.toLowerCase() !== args.field.toLowerCase()) return false;
       if (args.broadSampleOnly && t.group !== 0) return false;
       return !args.query || matches(t.id, searchTerms(t, atlas.samples[t.id]?.clusters.map(c => c.label)));
     });
     const { rows: picks, meta } = paginate(filtered, args);
-    return result({ ...source, generated, ...coverage(atlas), screened: rows.length, ...meta,
+    return result({ ...source, generated, ...coverage(atlas), screened: rows.length, mode: args.mode, has30DayCounts: !!atlas.topics[0].bins, ...meta,
       topics: picks.map(describe) });
   });
 
@@ -65,6 +66,7 @@ export function registerRadar(server: McpServer) {
     const sample = atlas.samples[id];
     const papers = sample?.[period] ?? [];
     return result({ ...source, generated, ...coverage(atlas), ...describe(topic),
+      counts30Days: topic.bins ?? null,
       history: atlas.windows.map((dates, i) => ({ dates, works: topic.counts[i], fieldWorks: topic.totals[i] })),
       recentSample: topic.quality ?? null, samplePeriod: period, sampled: sample ? papers.length : null,
       papers: papers.slice(0, limit).map(({ title, doi, date }) => ({ title, doi, date })),
@@ -83,7 +85,8 @@ export function registerRadar(server: McpServer) {
     const ratio = (hits: number, n: number) => n ? hits / n : null;
     return result({ ...source, generated,
       outcome: "Next 90-day field share at least 20% above the four-period baseline frozen at selection.",
-      caveat: "Retrospective, revised OpenAlex data. Topics may recur. This measures persistence only.",
+      caveat: "Retrospective, revised OpenAlex data. Topics may recur. Developed on this history. A hit measures field share, not a breakthrough.",
+      screens: replayRows(totals), method: radarMethod, has30DayCounts: !!atlas.topics[0].bins,
       totals, sustainedPrecision: ratio(totals.sustainedHeld, totals.sustained),
       sustainedRecall: ratio(totals.sustainedHeld, totals.allHeld),
       rawGrowthPrecision: ratio(totals.rawHeld, totals.sustained),

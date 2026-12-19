@@ -35,9 +35,9 @@ For Codex, run `codex mcp add epicenters -- node /absolute/path/to/epicenters-mc
 
 | Tool | Purpose | Example arguments |
 | --- | --- | --- |
-| `run_radar` | Rank OpenAlex topics. Defaults to sustained signals. Use `signals` to include single-period spikes or `all` for the whole index. | `{"field":"Computer Science","limit":3}` |
+| `run_radar` | Rank OpenAlex topics. Default `shortlist` takes the top 5%. Use `discovery` for the top 60%, `sustained` for consecutive elevated shares, `signals` to include spikes or `all` for every topic. Global ranking precedes field and text filters. | `{"field":"Computer Science","limit":3}` |
 | `inspect_topic` | Show twelve periods, field totals, sample checks, and up to 20 example papers. | `{"id":"T10720","period":"recent","limit":5}` |
-| `backtest_radar` | Replay previous cutoffs and compare precision and recall with simpler screens. Forward checks are reported separately. | `{}` |
+| `backtest_radar` | Compare hits, false positives, recall and precision, with raw growth at the same list size. Forward checks are reported separately. | `{}` |
 | `get_intelligence` | Compare complete 14-day periods for papers, repositories and Hacker News. Includes reasons for downgrades and missing data. | `{"topic":"robotics"}` |
 | `get_cities` | Opening map counts for selected journals by city. | `{"country":"US","limit":5}` |
 | `get_places` | Geographic directory entries, independent of publication count. | `{"country":"GB","offset":20}` |

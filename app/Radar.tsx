@@ -5,7 +5,7 @@ import {type Index,type Row,useEvidence,useRadar} from './useRadar'
 import {useScope} from './Scope'
 import {useEdition,useWatches} from './useIntelligence'
 import {breadth,summarize,type Evidence,type Work} from '../lib/evidence'
-import {delta,number,percent,periodLabel,radarId,radarKey,shortDate,signalLabel,summarizeTrials,searchTerms,topicQuery} from '../lib/radar'
+import {type Screen,includesTopic,radarMethod,replayRows,delta,number,percent,periodLabel,radarId,radarKey,shortDate,signalLabel,summarizeTrials,searchTerms,topicQuery} from '../lib/radar'
 import {change,dedupe,type Edition,type Source} from '../lib/signals'
 import {country,norm} from '../lib/research'
 
@@ -30,25 +30,21 @@ function Method({atlas,close}:{atlas:Index,close:()=>void}){
   const rate=(n:number,d:number)=>d?(n/d*100).toFixed(1)+'%':'—'
   return <dialog className="r-method" ref={ref} onClose={close} onClick={e=>{if(e.currentTarget===ref.current)close()}}>
     <article><header><FlaskConical size={21}/>How reliable are the signals?<button aria-label="Close methodology" onClick={close}><X size={20}/></button></header>
-      <h3>Did growth persist for another 90 days?</h3>
-      <p>At each of {atlas.trials.length} past cutoffs we used only the preceding four periods and the period being scored. A hit means the topic’s share of its field finished the following period at least 20% above that frozen baseline.</p>
-      <div className="r-bench">
-        <div><strong>{rate(totals.sustainedHeld,totals.sustained)}</strong>Sustained growth<br/>{number(totals.sustainedHeld)} of {number(totals.sustained)}</div>
-        <div><strong>{rate(totals.rawHeld,totals.sustained)}</strong>Fastest growth<br/>{number(totals.rawHeld)} of {number(totals.sustained)}</div>
-      </div>
-      <p>Fastest growth takes the same number of eligible topics at each cutoff, ranked by percentage increase in works. The broader screen, including spikes, hit {number(totals.held)} of {number(totals.signals)} times ({rate(totals.held,totals.signals)}).</p>
-      <p><b>What the stricter screen misses</b> · Of {number(totals.eligible)} eligible cases, {number(totals.allHeld)} reached the target. Sustained growth caught {number(totals.sustainedHeld)} of them ({rate(totals.sustainedHeld,totals.allHeld)}). It favors precision and can miss the first sign of a trend.</p>
-      <table><thead><tr><th>Through</th><th>Picks</th><th>Hits</th><th>Fastest hits</th></tr></thead>
-        <tbody>{atlas.trials.map(t=><tr key={t.at}><td>{shortDate(atlas.windows[t.at][1])}</td><td>{t.sustained}</td><td>{t.sustainedHeld}</td><td>{t.rawHeld}</td></tr>)}</tbody></table>
-      <p>Topics can recur. This retrospective replay uses today’s revised index and labels. The rule was developed with this history. A hit measures persistence of publication share and cannot establish research quality, commercial demand or future returns.</p>
+      <h3>Which screen should I use?</h3>
+      <p>{radarMethod.screens} Use Sustained for the strictest filter. Discovery finds more cases and includes many false positives.</p>
+      <p>{radarMethod.target}</p>
+      <table><thead><tr><th>Screen</th><th>Picks</th><th>Hits</th><th>Precision</th><th>Recall</th></tr></thead>
+        <tbody>{replayRows(totals).map(t=><tr key={t.screen}><td>{t.label}</td><td>{number(t.picks)}</td><td>{number(t.hits)}</td><td>{rate(t.hits,t.picks)}</td><td>{rate(t.hits,totals.allHeld)}</td></tr>)}</tbody></table>
+      <p>Precision is the share of picks that hit. Recall is the share of all {number(totals.allHeld)} hits found across {atlas.trials.length} historical cutoffs. Ranking the same number of topics by percentage growth alone found {number(totals.shortlistRawHeld)} hits at Shortlist size and {number(totals.discoveryRawHeld)} at Discovery size.</p>
+      <p>{radarMethod.caveat} We developed the rules using this history.</p>
+      <h3>What goes into the ranking?</h3>
+      <p>{radarMethod.inputs}</p>
+      <p>{radarMethod.ranking} {atlas.topics[0].bins?'This edition has 30-day counts.':'This edition has quarterly counts only.'}</p>
+      <p>{radarMethod.sustained}</p>
       <h3>Forward check</h3>
-      <p>{monitor?.scored?`${monitor.scored} completed checks. Sustained growth hit ${monitor.sustainedHeld} of ${monitor.sustained}, compared with ${monitor.rawHeld} of ${monitor.raw} for fastest growth.`:'No completed forward checks yet.'} {monitor?.nextEnd&&'Next outcome period ends '+shortDate(monitor.nextEnd)+'. '}{monitor?.missed?monitor.missed+' checks lacked comparable data. ':''}Each check freezes the picks and targets, then waits for 90 full days after selection plus the indexing delay.</p>
-      <h3>What triggers a signal?</h3>
-      <p>We count DOI-bearing articles and preprints by OpenAlex publication date and primary topic. Known retractions are excluded. We omit the latest 14 days to reduce indexing lag. Some publication dates are approximate.</p>
-      <p>Each of the four previous 90-day periods needs at least five works, including ten in the preceding period. The current count must reach 30, rise by at least 10 and 15%, and exceed the field-adjusted baseline by 25% or more.</p>
-      <p>The baseline is the topic’s pooled share of its field over those four periods, multiplied by current field volume. The rise must also reach three times a noise estimate based on historical variance and counting noise. This is a screening rule. Sustained growth also requires the preceding period’s field share to exceed that same baseline by at least 10%. The estimated shift marks the best upward two-rate Poisson split across the five periods.</p>
+      <p>{monitor?.coverage?`Discovery found ${number(monitor.coverage.discoveryHeld)} of ${number(monitor.coverage.allHeld)} hits in completed checks.`:'No completed forward recall checks yet.'} {monitor?.nextEnd&&'Next outcome period ends '+shortDate(monitor.nextEnd)+'. '}{monitor?.missed?monitor.missed+' checks lacked comparable data. ':''}Each check freezes the picks and targets, then waits for 90 full days after selection plus the indexing delay.</p>
       <h3>Checking for bulk uploads</h3>
-      <p>Within each tier we prioritize signals with broad samples, then unreviewed signals, then concentrated samples. Within each group we rank by the size of the rise relative to noise. A broad sample needs 20 works, at least eight dates and three institutions, under 25% on one day and under 80% with the same DOI prefix. This check uses the full sample. It affects ordering only and is excluded from historical replay.</p>
+      <p>A broad sample needs 20 works, at least eight dates and three institutions, under 25% on one day and under 80% with the same DOI prefix. This check uses the full sample. Sample warnings do not change rank.</p>
       <h3>Automatic cluster discovery</h3>
       <p>For selected topics we sample up to 100 works per period. We look for phrases repeated in at least three recent titles and add related titles using centered Potion embeddings with cosine similarity of at least 0.58. A cluster needs two affiliated works, two institutions, at least twice the prior sample share and two additional matches after adjusting for sample size. Overlapping clusters are merged by retaining the strongest one.</p>
       <p>Cluster counts, names, affiliations and dates refer to samples. “First seen” means first in this sample. Article and repository matches use separate searches. <a href="https://openalex.org/" {...ext}>OpenAlex</a> · <a href="./potion8-license.txt" {...ext}>Model license</a></p>
@@ -175,9 +171,10 @@ function Inspect({atlas,row,watched,toggle,disabled,edition,stories,cluster,pick
     <div className="r-between r-title"><h2>{row.name}</h2><button className="r-follow" onClick={toggle} disabled={disabled} aria-pressed={watched}>{watched?<Check size={16}/>:<Plus size={16}/>}{watched?'Watching':'Watch'}</button></div>
     <div className="r-status"><b className={row.reading.flag?'r-green':''}>{signalLabel(row.reading)}</b>
       <a href={'https://openalex.org/'+row.id} {...ext}>OpenAlex {row.id}</a></div>
-    {row.reading.flag&&<div className="r-explain">
+    {row.rank!==null&&<div className="r-explain">
+      <p>Global rank <b>#{number(row.rank)}</b>{row.shortlist?' · Shortlist':row.discovery?' · Discovery':''}{row.lastLift!==null&&<> · Last 30 days <b>{percent(row.lastLift)}</b> vs baseline share</>}</p>
       <p>Share of field vs the four-period baseline · Previous <b>{percent(row.reading.previousLift)}</b> · Latest <b>{percent(row.reading.shareGrowth)}</b></p>
-      {!row.reading.sustained&&<p>The earlier period fell short of the 10% lift required for sustained growth.</p>}
+      {row.reading.flag&&!row.reading.sustained&&<p>The earlier period fell short of the 10% lift required for sustained growth.</p>}
       <p className={row.group===0?'':'r-warn'}>{row.quality?`All venues · ${row.quality.label} · ${row.quality.dates} publication dates · ${row.quality.orgs} institutions`:'No sample in the daily edition'}. {row.group===2?'A batch of publications could exaggerate growth.':''}</p>
       {row.quality&&row.quality.repositoryCount*2>=row.quality.size&&row.quality.size>0&&<p className="r-warn">{row.quality.repositoryCount} of {row.quality.size} sampled works have arXiv or Zenodo DOIs. Publication counts include repository deposits.</p>}
     </div>}
@@ -201,7 +198,9 @@ function Explorer({atlas,offline,retry,query,setQuery,id}:Props&{atlas:Index,off
   const [mode,select]=useState<Mode>(id?'All topics':'Signals')
   const [method,explain]=useState(false)
   const sustained=atlas.rows.filter(t=>t.reading.sustained).length
-  const [includeSpikes,showSpikes]=useState(!sustained)
+  const [screen,setScreen]=useState<Screen>('shortlist')
+  const replay=useMemo(()=>replayRows(summarizeTrials(atlas.trials)),[atlas])
+  const stats=replay.find(r=>r.screen===screen)!
   const [limit,more]=useState(40)
   const [cluster,pick]=useState('')
   const detail=useRef<HTMLDivElement>(null)
@@ -215,15 +214,15 @@ function Explorer({atlas,offline,retry,query,setQuery,id}:Props&{atlas:Index,off
   const rows=useMemo(()=>{
     const matches=topicQuery(q)
     const results=topics.filter(({row:t,terms})=>(!field||field===t.field) &&
-      (active==='All topics'||(active==='Watching'?saved.has(t.id):active==='Clusters'?atlas.samples[t.id]?.clusters.length:(includeSpikes?t.reading.flag:t.reading.sustained))) &&
+      (active==='All topics'||(active==='Watching'?saved.has(t.id):active==='Clusters'?atlas.samples[t.id]?.clusters.length:includesTopic(t,screen))) &&
       (!q||matches(t.id,terms)))
     if(q)results.sort((a,b)=>Number(norm(b.row.name).includes(q))-Number(norm(a.row.name).includes(q)) ||
       Number(b.terms.includes(q))-Number(a.terms.includes(q)))
     return results.map(r=>r.row)
-  },[active,atlas,topics,q,field,saved,includeSpikes])
+  },[active,atlas,topics,q,field,saved,screen])
   const row=rows.find(t=>t.id===id)??rows[0]
   useEffect(()=>{detail.current?.scrollTo(0,0)},[row?.id])
-  useEffect(()=>{more(40);list.current?.scrollTo(0,0)},[q,field,mode,includeSpikes])
+  useEffect(()=>{more(40);list.current?.scrollTo(0,0)},[q,field,mode,screen])
   function reset(v:Mode){
     setQuery('');select(v);setField('');pick('')
     if(id)location.hash='radar'
@@ -253,7 +252,15 @@ function Explorer({atlas,offline,retry,query,setQuery,id}:Props&{atlas:Index,off
               <option value="">All fields</option>{fields.map(f=><option key={f}>{f}</option>)}</select><ChevronDown size={16}/></label>
             <button aria-pressed={q==='quantum'} onClick={()=>{reset('All topics');setQuery(q==='quantum'?'':'quantum')}}>Quantum</button>
           </div>
-          {active==='Signals'&&<label className="r-spikes"><input type="checkbox" checked={includeSpikes} onChange={e=>{showSpikes(e.target.checked);if(id)location.hash='radar'}}/>Include one-period spikes</label>}
+          {active==='Signals'&&<>
+            <div className="r-field"><label className="time-select"><select aria-label="Radar screen" value={screen} onChange={e=>{setScreen(e.target.value as Screen);if(id)location.hash='radar'}}>
+              <option value="shortlist">Shortlist · top 5%</option>
+              <option value="sustained">Sustained growth only</option>
+              <option value="discovery">Discovery · top 60%</option>
+              <option value="signals">All spikes including sustained</option>
+            </select><ChevronDown size={16}/></label></div>
+            <button className="r-replay" onClick={()=>explain(true)}>Global replay · {percent(stats.precision)} precision · {percent(stats.recall)} recall</button>
+          </>}
           <div className="r-between r-sort"><span>{number(rows.length)} topics</span><span>{active==='Clusters'?'Sampled phrases':'90-day change'}</span></div>
         </div>
         <div ref={list} className="r-list">
@@ -265,7 +272,7 @@ function Explorer({atlas,offline,retry,query,setQuery,id}:Props&{atlas:Index,off
             </button>
             {active==='Clusters'&&<div className="r-phrases">{atlas.samples[t.id].clusters.map(c=><button key={c.label} onClick={()=>choose(t,c.label)}>{c.label}</button>)}</div>}
           </div>)}
-          {!rows.length&&<div className="r-empty">{active==='Watching'?'No matching watched topics. Open a topic and select Watch.':active==='Signals'&&!includeSpikes?'No sustained signals here. Include spikes to see more.':'No matches. Search a subfield or clear the filters.'}<button onClick={()=>reset('All topics')} className="r-link">Browse all topics</button></div>}
+          {!rows.length&&<div className="r-empty">{active==='Watching'?'No matching watched topics. Open a topic and select Watch.':active==='Signals'?'No results in this screen. Try Discovery or clear the field filter.':'No matches. Search a subfield or clear the filters.'}<button onClick={()=>reset('All topics')} className="r-link">Browse all topics</button></div>}
           {rows.length>limit&&<button className="r-more" onClick={()=>more(limit+40)}>Show more topics</button>}
         </div>
         <div className="r-source"><CalendarDays size={15}/>Updated {shortDate(atlas.asOf)} · OpenAlex</div>

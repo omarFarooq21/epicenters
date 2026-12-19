@@ -21,16 +21,14 @@ export function breadth(works:Work[]):Batch{
   const repositoryCount=(prefix.get('10.48550')||0)+(prefix.get('10.5281')||0)
   return {dates:byDay.size,peakDay,share,largest,label,orgs:labs.size,size:works.length,repositoryCount}
 }
-// Publication filters only affect the paper list. Rank using the same full
-// samples in the terminal and MCP so subset selection cannot manufacture a signal.
+// Flag evidence quality on full samples without changing ranks or membership.
 export function prioritize(ranked:Ranked[],samples:Record<string,Evidence>){
   return ranked.map(t=>{
     const sample=samples[t.id]
     const quality=sample?breadth(sample.recent):undefined
     const group=quality?.label==='Broad sample'?0:quality?2:1
     return {...t,quality,group}
-  }).sort((a,b)=>Number(b.reading.sustained)-Number(a.reading.sustained) ||
-    Number(b.reading.flag)-Number(a.reading.flag) || (a.reading.flag?a.group-b.group:0))
+  })
 }
 
 type Raw={title:string,doi:string,publication_date:string,primary_location?:{source?:{display_name?:string,type?:string}},authorships:{

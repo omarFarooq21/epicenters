@@ -224,3 +224,26 @@ export const number=(n:number)=>n.toLocaleString('en-US')
 const dateFormat=new Intl.DateTimeFormat('en-GB',{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'})
 export const shortDate=(s:string)=>dateFormat.format(Date.parse(s))
 export const periodLabel=([a,b]:Period)=>shortDate(a)+' – '+shortDate(b)
+
+// Used by both terminals, the Labs methods page and MCP. A rank is not a probability.
+export const radarMethod={
+  target:'A hit means the next 90-day share of a field is at least 20% above the topic’s baseline. The baseline is the topic’s total works divided by field works across the four preceding 90-day periods.',
+  inputs:'OpenAlex articles and preprints with a DOI count once per record by publication date and primary topic. Known retractions are excluded. We leave 14 days for indexing. Eligibility requires five works per prior period and at least ten in the preceding one.',
+  ranking:'Sustained signals come first. Other eligible topics are ranked by how close their estimated field share is to the target, adjusted for historical variation and count noise. We weight the current 90 days at 60%, the period 360 days before the forecast window at 30%, and the latest 30 days at 10%. Without monthly data the current quarter gets 70%.',
+  screens:'Shortlist takes the top 5% of eligible topics and Discovery takes the top 60%. Both include every sustained signal. These are review lists. Membership alone does not establish growth.',
+  sustained:'A spike needs 30 works, a rise of at least 10 works and 15%, a field share 25% above baseline and a rise of three estimated noise units. Sustained growth also requires the preceding period’s share to be at least 10% above baseline.',
+  caveat:'The replay uses revised historical counts and repeated topics. A hit measures publication share. It cannot establish research quality or commercial demand.',
+}
+export type Screen='shortlist'|'discovery'|'sustained'|'signals'
+export function includesTopic(row:Ranked,screen:Screen){
+  return screen==='signals'?row.reading.flag:screen==='sustained'?row.reading.sustained:row[screen]
+}
+export function replayRows(t:Comparison){
+  return [
+    {screen:'sustained',label:'Sustained',picks:t.sustained,hits:t.sustainedHeld,rawHits:t.rawHeld},
+    {screen:'shortlist',label:'Shortlist',picks:t.shortlist,hits:t.shortlistHeld,rawHits:t.shortlistRawHeld},
+    {screen:'discovery',label:'Discovery',picks:t.discovery,hits:t.discoveryHeld,rawHits:t.discoveryRawHeld},
+    {screen:'signals',label:'All spikes',picks:t.signals,hits:t.held,rawHits:null}
+  ].map(row=>({...row,misses:t.allHeld-row.hits,falsePositives:row.picks-row.hits,
+    precision:row.picks?row.hits/row.picks:null,recall:t.allHeld?row.hits/t.allHeld:null}))
+}
