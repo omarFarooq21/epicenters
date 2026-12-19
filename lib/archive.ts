@@ -46,7 +46,7 @@ export function reconcile(items:Paper[],changes:Paper[],index:Map<string,Paper>)
  for(const [key,p] of incoming){
    const old=index.get(key)
    if(old&&Object.keys(p).every(k=>k==='place'?
-     p.place.every((v,i)=>old.place[i]===v):old[k as keyof Paper]===p[k as keyof Paper]))continue
+     p.place.every((v,i)=>old.place[i]===v):k==='issns'?old.issns?.join()===p.issns?.join():old[k as keyof Paper]===p[k as keyof Paper]))continue
    if(old)replaced.add(old)
    index.set(key,p)
    fresh.push(p)

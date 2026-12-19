@@ -7,6 +7,7 @@ import {StreamableHTTPClientTransport} from '@modelcontextprotocol/sdk/client/st
 import worker from '../src/index.ts'
 
 const sources = {
+  get_journals: 'lib/journals.json',
   get_cities: 'public/opening.json',
   get_places: 'public/places.json',
   get_intelligence: 'public/intelligence.json',
@@ -18,6 +19,7 @@ const sources = {
 }
 const base = 'https://raw.githubusercontent.com/omarFarooq21/epicenters/'
 const fixtures = new Map([
+  ['main/lib/journals.json','lib/journals.json'],
   ['radar-data/public/radar.bin','public/radar-seed.bin'],
   ['intelligence-data/public/intelligence.json','public/intelligence-seed.json'],
   ['main/public/opening.json','public/opening.json'],
@@ -63,7 +65,7 @@ async function call(name, args = {}) {
   return data
 }
 
-test('the client discovers only the eight read-only tools', async () => {
+test('the client discovers only the nine read-only tools', async () => {
   const {tools} = await client.listTools()
   assert.deepEqual(tools.map(t => t.name).sort(), Object.keys(sources).sort())
   for (const tool of tools) assert.equal(tool.annotations?.readOnlyHint, true, tool.name)
@@ -73,6 +75,7 @@ test('invalid inputs and unknown tools cannot trigger upstream requests', async 
   const initial = requests.length
   for (const [name, args] of [
     ...[0, 101, 2.5, '5'].map(limit => ['get_places', {limit}]),
+    ['get_journals', {query: ' '}],
     ['get_places', {offset: -1}],
     ['get_intelligence', {topic: '  '}],
     ['get_cities', {country: 'USA'}],
@@ -186,4 +189,15 @@ test('the agent can screen, inspect and reproduce the historical benchmark from 
   assert.equal(requests.filter(r => r.url.endsWith('radar.bin')).length, 1)
   const unknown = await client.callTool({name: 'inspect_topic', arguments: {id: 'T9999999'}})
   assert.equal(unknown.isError, true)
+})
+
+test('journal directory is filterable and returns reproducible public map links', async () => {
+  const page = await call('get_journals',{limit:1})
+  assert.equal(page.total,1000)
+  assert.equal(page.nextOffset,1)
+  const result = await call('get_journals',{query:'00219290'})
+  assert.equal(result.total,1)
+  assert.equal(result.journals[0].name,'Journal of Biomechanics')
+  assert.equal(result.journals[0].map,'https://preview.epicenterslabs.com/#journals?q=S181675524')
+  assert.equal((await call('get_journals',{query:'anatomy'})).total,6)
 })

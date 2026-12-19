@@ -4,6 +4,7 @@ export type Directory={
   cities:Record<string,Record<string,number>>
 }
 export type Paper={
+  issns?:string[], sourceId?:string,
   discovered?:number, updated?:number, registered?:number,
   doi:string, title:string, time:number, published:string, journal:string,
   affiliation:string, author:string, place:Place, match:string, kind?:string, publisher?:string, authors?:string
@@ -12,6 +13,7 @@ type Affiliation={name?:string,id?:{id?:string}[],place?:string[]}
 type Author={family?:string,given?:string,name?:string,affiliation?:Affiliation[]}
 type DatePart={'date-parts'?:number[][]}
 export type RecordData={
+  ISSN?:string[],
   deposited?:{timestamp?:number},
   type?:string,publisher?:string,DOI?:string, title?:string[], 'container-title'?:string[], author?:Author[],created?:{timestamp?:number},
   'published-online'?:DatePart,published?:DatePart
@@ -91,7 +93,7 @@ export function normalize(item:RecordData,d:Directory):Paper|null{
       if(!location)continue
       const kind=item.type==='proceedings-article'?'Conference paper':item.type==='posted-content'?'Posted content':'Journal article'
       const updated=item.deposited?.timestamp
-      return {title,doi:item.DOI,time,kind,updated:Number.isSafeInteger(updated)?updated:undefined,publisher:clean(item.publisher||''),
+      return {title,doi:item.DOI,time,kind,issns:item.ISSN?.filter(i=>typeof i==='string'),updated:Number.isSafeInteger(updated)?updated:undefined,publisher:clean(item.publisher||''),
         authors:item.author.map(a=>clean(a.name||[a.given,a.family].filter(Boolean).join(' '))).filter(Boolean).join(', '),
         journal:clean(item['container-title']?.[0]||item.publisher||kind),
         published:iso(item['published-online'])||iso(item.published),
@@ -104,7 +106,7 @@ export function normalize(item:RecordData,d:Directory):Paper|null{
 export function dataUrl(from:number,until:number,cursor='*',size=1000){
   const stamp=(n:number)=>new Date(n).toISOString().slice(0,19)
   const filter='type:journal-article,type:proceedings-article,type:posted-content,has-affiliation:true,from-created-date:'+stamp(from)+',until-created-date:'+stamp(until)
-  return 'https://api.crossref.org/works?sort=created&order=desc&filter='+filter+'&select=title,author,created,deposited,DOI,container-title,published,published-online,type,publisher&rows='+size+'&cursor='+encodeURIComponent(cursor)
+  return 'https://api.crossref.org/works?sort=created&order=desc&filter='+filter+'&select=title,author,created,deposited,DOI,ISSN,container-title,published,published-online,type,publisher&rows='+size+'&cursor='+encodeURIComponent(cursor)
 }
 export function mergeLists(before:Paper[],fresh:Paper[]){
   const seen=new Map<string,Paper>()

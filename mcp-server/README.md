@@ -1,6 +1,6 @@
 # Epicenters for agents
 
-Eight read-only MCP tools run the same public momentum rules as the research terminal. The server uses the official TypeScript SDK. You can run it locally over standard input/output or use the Cloudflare Worker over Streamable HTTP. GitHub Pages serves the static website and cannot run a POST endpoint.
+Nine read-only MCP tools run the same public momentum rules as the research terminal. The server uses the official TypeScript SDK. You can run it locally over standard input/output or use the Cloudflare Worker over Streamable HTTP. GitHub Pages serves the static website and cannot run a POST endpoint.
 
 ## Connect a local agent
 
@@ -39,6 +39,7 @@ For Codex, run `codex mcp add epicenters -- node /absolute/path/to/epicenters-mc
 | `inspect_topic` | Show twelve periods, field totals, sample checks, and up to 20 example papers. | `{"id":"T10720","period":"recent","limit":5}` |
 | `backtest_radar` | Compare hits, false positives, recall and precision, with raw growth at the same list size. Forward checks are reported separately. | `{}` |
 | `get_intelligence` | Compare complete 14-day periods for papers, repositories and Hacker News. Includes reasons for downgrades and missing data. | `{"topic":"robotics"}` |
+| `get_journals` | Browse the 1,000 selected titles by field, name, OpenAlex ID or ISSN, with map links. | `{"query":"biomechanics"}` |
 | `get_cities` | Opening map counts for selected journals by city. | `{"country":"US","limit":5}` |
 | `get_places` | Geographic directory entries, independent of publication count. | `{"country":"GB","offset":20}` |
 | `get_snapshot_meta` | Count and registration time range for the bundled paper snapshot. | `{}` |
@@ -53,7 +54,7 @@ The only upstream is the public `omarFarooq21/epicenters` repository on raw.gith
 - Radar uses `radar-data/public/radar.bin`, with `main/public/radar-seed.bin` as a fallback.
 - Intelligence uses `intelligence-data/public/intelligence.json`, with `main/public/intelligence-seed.json` as a fallback.
 - Both have `fallback` and `delayed` fields. Delayed means over 48 hours since generation.
-- The other four tools read the fixed public opening, places and snapshot files and the feed configuration on `main`. These are snapshots or reference data. They do not reflect a browser’s live Crossref updates.
+- The other five tools read the fixed public opening, places and snapshot files, journal catalogue and feed configuration on `main`. These are snapshots or reference data. They do not reflect a browser’s live Crossref updates.
 
 See [the evaluation and limitations](../MOMENTUM.md) before interpreting a growth signal.
 

@@ -1,8 +1,9 @@
 'use client'
 import React,{useCallback,useDeferredValue,useEffect,useMemo,useRef,useState} from 'react'
 import {Bookmark,CalendarDays,ChevronRight,Ellipsis,Download,SlidersHorizontal,ArrowDownWideNarrow,BookOpen,ChartNoAxesColumn,Check,ChevronDown,ChevronLeft,CircleHelp,Copy,MapPin,Maximize2,Minimize2,Pause,Play,RefreshCw,Search,SearchX,Tag,X} from 'lucide-react'
+import JournalMap from './JournalMap'
 import ScopeBar,{ScopeContext} from './Scope'
-import {accepts,defaults,type Scope} from '../lib/venues'
+import {accepts,defaults,journalMatches,type Scope} from '../lib/venues'
 import MapMenu from './MapMenu'
 import World,{cluster,type City} from './World'
 import Blogs from './Blogs'
@@ -110,7 +111,7 @@ function PaperView({paper,close,marked,bookmark}:{paper:Paper,close:()=>void,mar
     <dt>Affiliation</dt><dd>{paper.affiliation}</dd>
     <dt>Location source</dt><dd>{paper.match}</dd>
     <dt>Published</dt><dd>{paper.published||'Date unavailable'}</dd>
-    <dt>DOI registered</dt><dd>{stamp(paper.registered??paper.time)}</dd>
+    <dt>DOI registered</dt><dd>{paper.sourceId?'Unavailable':stamp(paper.registered??paper.time)}</dd>
     <dt>First seen here</dt><dd>{stamp(paper.discovered)}</dd>
     <dt>Metadata deposited</dt><dd>{stamp(paper.updated)}</dd>
     <dt>DOI</dt><dd className="doi">{paper.doi}<button aria-label="Copy DOI" title="Copy DOI" onClick={copy}>{copied?<Check size={16}/>:<Copy size={16}/>}</button></dd>
@@ -145,6 +146,7 @@ export default function Terminal(){
    setScope(next);save('publication-scope.v1',next)
    setFilters(f=>({...f,journal:'',kind:next.selected?'':f.kind}));clearSelection();jump(null);animate(false)
  }
+ const [journalTerm,openJournals]=useState<string|null>(null)
  const [radar,setRadar]=useState(false)
  const [topicId,setTopicId]=useState('')
  const [radarQuery,queryRadar]=useState('')
@@ -156,6 +158,7 @@ export default function Terminal(){
    function navigate(){
      const active=location.hash==='#blogs'
      const [hash,params]=location.hash.split('?')
+     openJournals(hash==='#journals'?(new URLSearchParams(params).get('q')||'').trim().slice(0,180):null)
      const insights=hash==='#intelligence'
      const match=/^#radar(?:\/(T\d+))?$/.exec(hash)
      setRadar(!!match)
@@ -164,7 +167,7 @@ export default function Terminal(){
      if(!match)queryRadar('')
      setBlogs(active)
      setIntel(insights)
-     if(active||insights||match)animate(false)
+     if(active||insights||match||hash==='#journals')animate(false)
    }
    navigate()
    window.addEventListener('hashchange',navigate)
@@ -309,7 +312,7 @@ export default function Terminal(){
  },[position,playing,speed])
  useEffect(()=>{
    function shortcut(e:KeyboardEvent){
-     if(blogs||intel||radar)return
+     if(blogs||intel||radar||journalTerm!==null)return
      if(document.querySelector('dialog[open]')||helps||editing||history||e.target instanceof HTMLSelectElement||e.ctrlKey||e.metaKey||e.altKey||e.repeat)return
      if(e.target instanceof HTMLInputElement){if(e.key==='Escape'){e.target.blur();if(e.target===input.current)search('')}return}
      if(e.key==='/'){e.preventDefault();input.current?.focus()}
@@ -335,6 +338,15 @@ export default function Terminal(){
    if(updateReady)reveal.current()
    else refresh.current()
  }
+ const related=useMemo(()=>{
+   const term=deferredQuery.trim()
+   if(term.length<3)return []
+   const list=journalMatches(term)
+   return list.length<=12?list:list.filter(j=>j.name.toLowerCase()===term.toLowerCase())
+ },[deferredQuery])
+ const destination=related.length?'#journals?q='+encodeURIComponent(related.length===1?related[0].id:deferredQuery.trim()):''
+ if(journalTerm!==null)return <JournalMap key={journalTerm} term={journalTerm} saved={saved}
+    detail={(p,close)=><PaperView paper={p} marked={saved.has(p.doi)} bookmark={()=>bookmark(p)} close={close}/>}/>
  return <ScopeContext.Provider value={scope}><main className={radar?'radar':intel?'intel':blogs?'blogs':'research'+surface+(expanded?' wide':'')}>
   <header className="top">
    <div className="brand"><img src="./favicon.svg" width="32" height="32" alt=""/>Epicenters</div>
@@ -389,7 +401,8 @@ export default function Terminal(){
          <strong>{number(total)} {total===1?'paper':'papers'}</strong>
          <span>{number(groups.length)} {groups.length===1?'city':'cities'} · {number(countries)} {countries===1?'country':'countries'}</span>
        </div>
-       {!shown.length&&<div className="emptyMap">{!newest&&busy?'Loading research…':!newest&&loaded.length?'No '+bases[basis].toLowerCase()+' dates in loaded records':position!==COUNT?'No activity yet':'No matching epicenters'}</div>}
+       {!shown.length&&<div className="emptyMap">{!newest&&busy?'Loading research…':!newest&&loaded.length?'No '+bases[basis].toLowerCase()+' dates in loaded records':position!==COUNT?'No activity yet':'No matching epicenters'}
+         {destination&&<a className="journal-suggestion" href={destination}>Explore a year of journal papers →</a>}</div>}
     </div>
     <div className="map-period">
        <button className="period-summary" title={bases[basis]+' · '+coverage+' · Loaded records only, gaps possible'} onClick={toggleTimeline} aria-expanded={timeline}>
@@ -418,6 +431,9 @@ export default function Terminal(){
      <button aria-label="Reverse feed order" title={reverse?'Oldest first':'Newest first'} aria-pressed={reverse} onClick={()=>sort(!reverse)}><ArrowDownWideNarrow size={17} style={{transform:reverse?'scaleY(-1)':''}}/></button>
      {selected&&<button onClick={()=>choose('')} aria-label="Clear selected city"><X size={18}/></button>}</div>
      </div>
+     {destination&&<a className="journal-link" href={destination}>
+       Map 12 months of papers from {related.length} {related.length===1?'journal':'journals'} →
+     </a>}
      <Feed basis={basis} rows={rows} resetKey={feedKey} saved={saved} hover={hover} hidden={!!detail} fine={tick<1000} highlight={highlight} select={selectPaper}
       empty={<div className="empty"><SearchX/><h3>{opening?'Loading research…':newest?'No matching papers':busy?'Loading research…':'Feed unavailable'}</h3>
        {!opening&&(scope.selected&&!windowed.length&&unfiltered.length?<button onClick={()=>changeScope({...scope,selected:false})}>Include other venues</button>:<button onClick={newest?resetAll:()=>refresh.current()}>{newest?'Clear filters':'Try again'}</button>)}</div>}/>

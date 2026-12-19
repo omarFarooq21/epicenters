@@ -8,7 +8,9 @@ The [read-only MCP server](mcp-server/README.md) runs the same Radar and Intelli
 
 ## Publication filters
 
-The map, research feed, CSV and publication samples open with **Selected journals only** and **Hide arXiv** enabled. Click **List** for the curated set of journals. Matching uses normalized full titles and explicit aliases. Unknown titles and preprints are hidden in selected mode. This is an editorial list and cannot establish peer review of an individual paper. Turn off the journal restriction for other venues. Turn off both controls to include identifiable arXiv records. Your selection persists locally. The precomputed Radar and Intelligence counts still cover all source records.
+The map, research feed, CSV and publication samples open with **Selected journals only** and **Hide arXiv** enabled. Click **List** to browse the [1,000 selected journals](JOURNALS.md) by title, ISSN or field. Choose a title to map up to a year of publications. When present, ISSNs take priority over normalized full titles and explicit aliases. Unknown titles and preprints are hidden in selected mode. Selection combines citation measures, field quotas and editorial seats. It cannot establish peer review of an individual paper. Turn off the journal restriction for other venues. Turn off both controls to include identifiable arXiv records. Your selection persists locally. The precomputed Radar and Intelligence counts still cover all source records.
+
+[Biomechanics](https://preview.epicenterslabs.com/#journals?q=biomechanics) and [anatomy](https://preview.epicenterslabs.com/#journals?q=anatomy) include a dated, mapped sample. Other journal views request OpenAlex pages on demand. The journal map uses publication dates and runs separately from the registration timeline. Agents can use `get_journals` to find the corresponding map links.
 
 ## Working with the terminal
 

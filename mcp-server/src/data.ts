@@ -6,7 +6,7 @@ import { prioritize, type Evidence } from "../../lib/evidence.ts";
 
 const root = "https://raw.githubusercontent.com/omarFarooq21/epicenters/";
 type Branch = "main" | "radar-data" | "intelligence-data";
-type Path = "public/opening.json" | "public/places.json" | "public/intelligence-seed.json" |
+type Path = "lib/journals.json" | "public/opening.json" | "public/places.json" | "public/intelligence-seed.json" |
   "public/intelligence.json" | "data/rising-feeds.json" | "public/snapshot.json" |
   "public/radar.bin" | "public/radar-seed.bin";
 
@@ -119,3 +119,13 @@ export const snapshot = source("public/snapshot.json", raw => {
     newestRegistrationISO: new Date(newest).toISOString(),
   };
 });
+
+export const journalCatalogue = source("lib/journals.json", raw => z.object({
+  year: z.int(),
+  fields: z.record(z.string(), z.string()),
+  journals: z.array(z.object({
+    id: z.string().regex(/^S\d+$/), name: z.string(), field: z.int(),
+    reason: z.enum(["baseline", "specialty", "ranked"]),
+    issns: z.array(z.string().regex(/^\d{4}-\d{3}[0-9X]$/)).min(1),
+  })).length(1000),
+}).parse(raw));
