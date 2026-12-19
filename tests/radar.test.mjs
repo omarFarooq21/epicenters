@@ -86,6 +86,7 @@ test('replay compares equal shortlists without using outcomes for selection',asy
   assert.deepEqual(picks.sustained,['T1'])
   assert.deepEqual(picks.raw,['T2'])
   assert.deepEqual(summarizeTrials(backtest(rows)),{
+    shortlist:1,shortlistHeld:1,shortlistRawHeld:0,discovery:2,discoveryHeld:1,discoveryRawHeld:1,
     eligible:3,allHeld:1,signals:2,held:1,sustained:1,sustainedHeld:1,rawHeld:0,
   })
   rows[0].counts[5]=20
@@ -114,4 +115,35 @@ test('repository counts stay separate from the date concentration check',()=>{
   const quality=breadth(sample)
   assert.equal(quality.repositoryCount,2)
   assert.equal(quality.size,3)
+})
+
+test('shortlist and discovery rank only eligible topics, use recent bins and never see future months',async()=>{
+  const {forecast}=await import('../lib/radar.ts')
+  const rows=Array.from({length:20},(_,i)=>({...topic('T'+(100+i),Array(6).fill(60)),bins:Array(18).fill(20)}))
+  rows[5].bins.splice(12,3,10,10,40)
+  rows.push(topic('T99',[0,0,1,1,250,100]))
+  rows.at(-1).bins=Array(18).fill(0)
+  const before=forecast(rows,4)
+  assert.deepEqual(before.shortlist,['T105'])
+  assert.equal(before.discovery.length,12)
+  assert.ok(!before.discovery.includes('T99'))
+  assert.deepEqual(forecast([...rows].reverse(),4),before)
+  rows[9].counts[5]+=500
+  rows[9].bins[15]+=500
+  assert.deepEqual(forecast(rows,4),before)
+})
+test('30-day slices reconstruct each quarter, including leap days',async()=>{
+  const {splitWindows}=await import('../scripts/radar-source.mjs')
+  const asOf='2024-03-16',dates=intervals(asOf)
+  const bins=splitWindows(dates.windows)
+  assert.equal(bins.length,36)
+  assert.deepEqual(bins.at(-1),['2024-02-01','2024-03-01'])
+  const row={...topic('T1',Array(12).fill(60)),bins:Array(36).fill(20)}
+  const data={asOf,...dates,topics:[row]}
+  checkAtlas(data)
+  row.bins[0]++
+  assert.throws(()=>checkAtlas(data),/30-day/)
+  row.bins[0]--
+  data.topics.push(topic('T2',Array(12).fill(60)))
+  assert.throws(()=>checkAtlas(data),/30-day/)
 })

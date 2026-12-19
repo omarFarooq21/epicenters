@@ -1,9 +1,10 @@
 export type Period=[string,string] // complete UTC dates, inclusive on both ends
 export type Topic={
-  id:string,name:string,field:string,sub:string,terms:string[],counts:number[],annual:(number|null)[]
+  id:string,name:string,field:string,sub:string,terms:string[],counts:number[],bins?:number[],annual:(number|null)[]
 }
 export type Monitor={
   pending:number,missed:number,scored:number,nextEnd:string|null,
+  coverage?:{eligible:number,allHeld:number,shortlist:number,shortlistHeld:number,discovery:number,discoveryHeld:number},
   signals:number,held:number,sustained:number,sustainedHeld:number,raw:number,rawHeld:number
 }
 export type Atlas={asOf:string,windows:Period[],years:Period[],topics:Topic[],monitor?:Monitor}
@@ -11,8 +12,10 @@ export type Reading={
   previous:number,current:number,expected:number,growth:number|null,shareGrowth:number|null,
   level:number,changeAt:number,flag:boolean,eligible:boolean,previousLift:number|null,sustained:boolean
 }
-export type Ranked=Topic & {reading:Reading,totals:number[]}
+export type Ranked=Topic & {reading:Reading,totals:number[],rank:number|null,score:number|null,
+  lastLift:number|null,seasonLift:number|null,shortlist:boolean,discovery:boolean}
 export type Comparison={
+  shortlist:number,shortlistHeld:number,discovery:number,discoveryHeld:number,shortlistRawHeld:number,discoveryRawHeld:number
   signals:number,held:number,eligible:number,allHeld:number,sustained:number,sustainedHeld:number,rawHeld:number
 }
 export type Trial=Comparison & {at:number}
@@ -36,6 +39,10 @@ export function checkAtlas(data:Atlas){
   for(const t of data.topics){
     if(!/^T\d+$/.test(t.id) || ids.has(t.id) || ![t.name,t.field,t.sub,...t.terms].every(v=>typeof v==='string') ||
       t.counts.length!==12 || !t.counts.every(count) || t.annual.length!==10 || !t.annual.every(n=>n===null||count(n)))throw Error('Invalid topic')
+    if((t.bins!==undefined)!==(data.topics[0].bins!==undefined) || t.bins!==undefined &&
+      (!Array.isArray(t.bins)||t.bins.length!==36||!t.bins.every(count)||
+       t.counts.some((n,i)=>n!==t.bins![3*i]+t.bins![3*i+1]+t.bins![3*i+2])))
+      throw Error('Inconsistent 30-day bins')
     ids.add(t.id)
   }
   return data
@@ -96,15 +103,42 @@ export function readSignal(values:number[],field:number[],at=values.length-1):Re
   return {current,previous,growth,expected,shareGrowth,level,flag,eligible,changeAt,previousLift,sustained}
 }
 
-export function ranking(topics:Topic[]):Ranked[]{
-  const fields=fieldsFor(topics)
-  return topics.map(t=>{
+// Rank by distance from the replay target in units of historical and count
+// variation. The matching season for the NEXT quarter is at - 3 (360 days).
+// Only use data available at the cutoff, including its final 30-day bin.
+export const shortlistFraction=.05,discoveryFraction=.60
+export function ranking(topics:Topic[],at=topics[0]?.counts.length-1,fields=fieldsFor(topics)):Ranked[]{
+  const bin=3*at+2
+  const month=new Map<string,number>()
+  for(const t of topics)if(t.bins)month.set(t.field,(month.get(t.field)??0)+t.bins[bin])
+  const rows:Ranked[]=topics.map(t=>{
     const totals=fields.get(t.field)!
-    return {...t,totals,reading:readSignal(t.counts,totals)}
-  }).sort((a,b)=>Number(b.reading.sustained)-Number(a.reading.sustained) ||
-    Number(b.reading.flag)-Number(a.reading.flag) ||
-    Number(b.reading.eligible)-Number(a.reading.eligible) || b.reading.level-a.reading.level ||
-    b.reading.current-a.reading.current || a.id.localeCompare(b.id))
+    const reading=readSignal(t.counts,totals,at)
+    const row:Ranked={...t,totals,reading,score:null,rank:null,seasonLift:null,lastLift:null,shortlist:false,discovery:false}
+    if(!reading.eligible)return row
+    const base=reading.expected/totals[at]
+    const lift=(i:number)=>t.counts[i]/totals[i]/base-1
+    const history=[1,2,3,4].map(d=>lift(at-d))
+    const noise=Math.sqrt(1/reading.expected+sum(history.map(x=>x*x))/4)
+    row.seasonLift=history[2]
+    const volume=month.get(t.field)
+    if(t.bins && volume)row.lastLift=t.bins[bin]/volume/base-1
+    const current=reading.shareGrowth!
+    const estimate=.6*current+.3*row.seasonLift+.1*(row.lastLift??current)
+    row.score=(estimate-.2)/noise
+    return row
+  })
+  rows.sort((a,b)=>Number(b.reading.sustained)-Number(a.reading.sustained) ||
+    Number(b.reading.eligible)-Number(a.reading.eligible) || (b.score??0)-(a.score??0) ||
+    a.id.localeCompare(b.id))
+  const n=rows.filter(t=>t.reading.eligible).length
+  rows.forEach((row,i)=>{
+    if(!row.reading.eligible)return
+    row.rank=i+1
+    row.shortlist=row.reading.sustained||i<Math.ceil(n*shortlistFraction)
+    row.discovery=row.reading.sustained||i<Math.ceil(n*discoveryFraction)
+  })
+  return rows
 }
 
 export function signalLabel(r:Reading){
@@ -116,8 +150,11 @@ export function signalLabel(r:Reading){
 export function forecast(topics:Topic[],at=topics[0].counts.length-1,fields=fieldsFor(topics)){
   const cases=[]
   const signals:string[]=[],sustained:string[]=[]
-  for(const t of topics){
-    const r=readSignal(t.counts,fields.get(t.field)!,at)
+  const shortlist:string[]=[],discovery:string[]=[]
+  for(const t of ranking(topics,at,fields)){
+    const r=t.reading
+    if(t.shortlist)shortlist.push(t.id)
+    if(t.discovery)discovery.push(t.id)
     if(!r.eligible)continue
     cases.push({id:t.id,growth:r.growth!,current:r.current,baseline:r.expected/fields.get(t.field)![at]})
     if(r.flag)signals.push(t.id)
@@ -125,7 +162,7 @@ export function forecast(topics:Topic[],at=topics[0].counts.length-1,fields=fiel
   }
   cases.sort((a,b)=>b.growth-a.growth || b.current-a.current || a.id.localeCompare(b.id))
   const raw=cases.slice(0,sustained.length).map(t=>t.id)
-  return {eligible:cases.length,signals,sustained,raw,cases}
+  return {eligible:cases.length,signals,sustained,raw,cases,shortlist,discovery}
 }
 
 // Only the outcome uses the next 90-day period. Never rank with sample
@@ -135,7 +172,7 @@ export function backtest(topics:Topic[]):Trial[]{
   const byId=new Map(topics.map(t=>[t.id,t]))
   const trials:Trial[]=[]
   for(let at=4;at<(topics[0]?.counts.length||0)-1;at++){
-    const {cases,eligible,signals,sustained,raw}=forecast(topics,at,fields)
+    const {cases,eligible,signals,sustained,raw,shortlist,discovery}=forecast(topics,at,fields)
     const hits=new Set<string>()
     let complete=true
     for(const {id,baseline} of cases){
@@ -146,7 +183,9 @@ export function backtest(topics:Topic[]):Trial[]{
     }
     if(!complete)continue
     const held=(ids:string[])=>ids.filter(id=>hits.has(id)).length
-    trials.push({at,eligible,allHeld:hits.size,signals:signals.length,held:held(signals),
+    const rawHits=(n:number)=>held(cases.slice(0,n).map(t=>t.id))
+    trials.push({at,eligible,shortlist:shortlist.length,shortlistHeld:held(shortlist),shortlistRawHeld:rawHits(shortlist.length),
+      discovery:discovery.length,discoveryHeld:held(discovery),discoveryRawHeld:rawHits(discovery.length),allHeld:hits.size,signals:signals.length,held:held(signals),
       sustained:sustained.length,sustainedHeld:held(sustained),rawHeld:held(raw)})
   }
   return trials
@@ -154,7 +193,9 @@ export function backtest(topics:Topic[]):Trial[]{
 
 export function summarizeTrials(trials:Trial[]):Comparison{
   const sum=(key:keyof Comparison)=>trials.reduce((n,t)=>n+t[key],0)
-  return {eligible:sum('eligible'),allHeld:sum('allHeld'),signals:sum('signals'),held:sum('held'),
+  return {shortlist:sum('shortlist'),shortlistHeld:sum('shortlistHeld'),shortlistRawHeld:sum('shortlistRawHeld'),
+    discovery:sum('discovery'),discoveryHeld:sum('discoveryHeld'),discoveryRawHeld:sum('discoveryRawHeld'),
+    eligible:sum('eligible'),allHeld:sum('allHeld'),signals:sum('signals'),held:sum('held'),
     sustained:sum('sustained'),sustainedHeld:sum('sustainedHeld'),rawHeld:sum('rawHeld')}
 }
 

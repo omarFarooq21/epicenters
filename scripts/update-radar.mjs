@@ -19,6 +19,7 @@ const encode=readModel(model.buffer.slice(model.byteOffset,model.byteOffset+mode
 const selected=new Set()
 for(const t of ranked.filter(t=>t.reading.sustained).slice(0,40))selected.add(t.id)
 for(const t of ranked.filter(t=>t.reading.flag).slice(0,20))selected.add(t.id)
+for(const t of ranked.filter(t=>t.shortlist&&!t.reading.flag).slice(0,20))selected.add(t.id)
 for(const field of new Set(ranked.map(t=>t.field))){
   const best=ranked.find(t=>t.field===field && t.reading.flag)
   if(best)selected.add(best.id)

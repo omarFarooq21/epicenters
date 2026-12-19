@@ -3,15 +3,15 @@ import {fieldsFor,forecast as defaultForecast} from '../lib/radar.ts'
 import {day,iso} from './radar-source.mjs'
 
 // Keep three years of non-overlapping forecasts on the existing data branch.
-// Only the selected topics need frozen targets. A taxonomy fingerprint covers
-// the other topics whose counts make up the field denominators.
+// Freeze every eligible target so missed hits count towards the recall denominator.
+// The taxonomy fingerprint protects the field denominators from relabeling.
 const historyLimit=12
 const prior=counts=>counts.slice(-5,-1).reduce((a,b)=>a+b,0)
 const after=(date,days)=>iso(Date.parse(date)+days*day)
 
 function freeze(data,forecast,fields,taxonomy){
-  const {signals,sustained,raw}=forecast(data.topics)
-  const selected=new Set([...signals,...raw])
+  const {signals,sustained,raw,cases,shortlist,discovery}=forecast(data.topics)
+  const selected=new Set(cases?cases.map(t=>t.id):[...signals,...raw])
   const targets=[]
   for(const t of data.topics){
     if(!selected.has(t.id))continue
@@ -21,7 +21,7 @@ function freeze(data,forecast,fields,taxonomy){
   // The replay's next window starts inside the indexing gap. A prospective
   // test starts tomorrow instead, so no outcome day has already elapsed.
   return {issued:data.asOf,start:after(data.asOf,1),end:after(data.asOf,90),
-    status:'pending',taxonomy,signals,sustained,raw,targets}
+    status:'pending',taxonomy,signals,sustained,raw,targets,...(cases?{shortlist,discovery}:{})}
 }
 
 function evaluate(point,data,fields,taxonomy){
@@ -38,7 +38,9 @@ function evaluate(point,data,fields,taxonomy){
     if(BigInt(counts.get(id))*BigInt(d)>=BigInt(total)*BigInt(n))hits.add(id)
   }
   const held=ids=>ids.filter(id=>hits.has(id)).length
-  return {...point,status:'scored',held:held(point.signals),
+  const coverage=point.discovery?{eligible:point.targets.length,allHeld:hits.size,shortlist:point.shortlist.length,
+    shortlistHeld:held(point.shortlist),discovery:point.discovery.length,discoveryHeld:held(point.discovery)}:undefined
+  return {...point,status:'scored',...(coverage?{coverage}:{}),held:held(point.signals),
     sustainedHeld:held(point.sustained),rawHeld:held(point.raw)}
 }
 
@@ -57,6 +59,10 @@ export function monitorRadar(data,old,forecast=defaultForecast){
     monitor[point.status]++
     if(point.status==='pending')monitor.nextEnd??=point.end
     if(point.status!=='scored')continue
+    if(point.coverage){
+      monitor.coverage??={}
+      for(const [key,n] of Object.entries(point.coverage))monitor.coverage[key]=(monitor.coverage[key]??0)+n
+    }
     for(const key of ['signals','sustained','raw'])monitor[key]+=point[key].length
     for(const key of ['held','sustainedHeld','rawHeld'])monitor[key]+=point[key]
   }

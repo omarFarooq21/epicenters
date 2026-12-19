@@ -1,3 +1,4 @@
+import {openAlexHeaders} from './openalex.mjs'
 import {writeFile,rename,readFile} from 'node:fs/promises'
 import {setTimeout as pause} from 'node:timers/promises'
 import {submissions} from './blog-sources.mjs'
@@ -59,7 +60,7 @@ const text=(value,n=240)=>String(value||'').replace(/<[^>]*>/g,' ').replace(/\s+
 const names=values=>[...new Set(values.filter(Boolean))].slice(0,12)
 
 async function json(url) {
-  const headers={'User-Agent':'Epicenters/1.0 (+https://github.com/omarFarooq21/epicenters)'}
+  const headers=url.origin==='https://api.openalex.org'?openAlexHeaders(url):{'User-Agent':'Epicenters/1.0 (+https://github.com/omarFarooq21/epicenters)'}
   const github=url.hostname==='api.github.com'
   if(github && process.env.GITHUB_TOKEN)headers.Authorization='Bearer '+process.env.GITHUB_TOKEN
   for(let attempt=0;attempt<3;attempt++){

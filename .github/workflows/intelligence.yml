@@ -20,21 +20,30 @@ jobs:
         with:
           node-version: '24'
           package-manager-cache: false
-      - name: Compare complete UTC fortnights and publish a daily edition
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
+      - name: Validate intelligence and load the previous edition
         shell: bash
         run: |
           set -euo pipefail
           node --test tests/signals.test.mjs
           branch=$(git ls-remote --heads origin refs/heads/intelligence-data)
-          parent=()
           if [[ -n "$branch" ]]; then
             git fetch --depth=1 origin refs/heads/intelligence-data
             git show FETCH_HEAD:public/intelligence.json >public/intelligence.json
-            parent=(-p "$(git rev-parse FETCH_HEAD)")
+            echo "DATA_PARENT=$(git rev-parse FETCH_HEAD)" >> "$GITHUB_ENV"
           fi
-          node scripts/update-intelligence.mjs
+      - name: Collect public metadata
+        env:
+          OPENALEX_API_KEY: ${{ secrets.OPENALEX_API_KEY }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/update-intelligence.mjs
+      - name: Publish completed edition
+        shell: bash
+        run: |
+          set -euo pipefail
+          parent=()
+          if [[ -n "${DATA_PARENT:-}" ]]; then
+            parent=(-p "$DATA_PARENT")
+          fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           export GIT_INDEX_FILE="$RUNNER_TEMP/edition-index"

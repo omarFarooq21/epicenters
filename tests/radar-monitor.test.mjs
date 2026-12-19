@@ -64,3 +64,12 @@ test('rolling history is bounded and summaries contain no checkpoint payloads',(
   assert.equal(state.checkpoints[0].issued,date(450))
   assert.equal(JSON.stringify(state.monitor).includes('T1'),false)
 })
+
+test('forward recall includes successful topics outside the selected list',()=>{
+  const state=monitorRadar(edition(0,[100,100,800]),null)
+  const point=state.checkpoints[0]
+  assert.equal(point.targets.length,3)
+  assert.equal(point.discovery.length,2)
+  const result=monitorRadar(edition(105,[0,0,1000]),state)
+  assert.deepEqual(result.monitor.coverage,{eligible:3,allHeld:1,shortlist:1,shortlistHeld:0,discovery:2,discoveryHeld:0})
+})

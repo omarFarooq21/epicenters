@@ -13,6 +13,10 @@ console.log('OpenAlex edition',asOf,'·',topics.length,'topics')
 console.table(trials.map(({at,...stats})=>({through:windows[at][1],...stats})))
 console.table([
   ['Sustained growth',t.sustainedHeld,t.sustained],
+  ['Shortlist',t.shortlistHeld,t.shortlist],
+  ['Raw at shortlist size',t.shortlistRawHeld,t.shortlist],
+  ['Discovery',t.discoveryHeld,t.discovery],
+  ['Raw at discovery size',t.discoveryRawHeld,t.discovery],
   ['Fastest percentage growth',t.rawHeld,t.sustained],
   ['All signals including spikes',t.held,t.signals],
   ['All eligible cases',t.allHeld,t.eligible],

@@ -1,4 +1,5 @@
 // Public metadata only. The optional local cache is for resuming a collection.
+import {openAlexHeaders} from './openalex.mjs'
 import {mkdir,readFile,writeFile,rename} from 'node:fs/promises'
 import {createHash} from 'node:crypto'
 import {setTimeout as wait} from 'node:timers/promises'
@@ -33,7 +34,7 @@ export async function collect(api,params){
     next=start+280
     await wait(Math.max(0,start-Date.now()))
     try{
-      const response=await fetch(url,{headers:{'User-Agent':'Epicenters/3.0 (+https://github.com/omarFarooq21/epicenters)'},signal:AbortSignal.timeout(35000)})
+      const response=await fetch(url,{headers:openAlexHeaders(url),redirect:'error',signal:AbortSignal.timeout(35000)})
       if(response.status===429 && Number(response.headers.get('x-ratelimit-remaining'))<=0)throw Error('OpenAlex budget depleted')
       if(!response.ok)throw Error('OpenAlex HTTP '+response.status)
       const data=await response.json()
@@ -114,17 +115,30 @@ async function taxonomy(){
   throw Error('Incomplete topic list')
 }
 
-export async function series(previous){
-  const {windows,years}=intervals()
-  const reuse=previous?.asOf?.slice(0,7)===asOf.slice(0,7) && previous.years?.length===years.length
+export function splitWindows(windows){
+  return windows.flatMap(([start])=>[0,30,60].map(offset=>{
+    const a=Date.parse(start)+offset*day
+    return [iso(a),iso(a+29*day)]
+  }))
+}
+
+export async function series(previous,edition=asOf){
+  const {windows,years}=intervals(edition)
+  const reuse=previous?.asOf?.slice(0,7)===edition.slice(0,7) && previous.years?.length===years.length
   const topics=await taxonomy()
   const batches=partition(topics)
   console.log(batches.length,'subfield groups')
-  const totals=await parallel([...windows,...reuse?[]:years].map(range=>()=>scan(range,batches)),9)
+  // Three non-overlapping 30-day bins add up to the exact original 90 days.
+  const ranges=splitWindows(windows)
+  const totals=await parallel([...ranges,...reuse?[]:years].map(range=>()=>scan(range,batches)),9)
   const past=new Map(previous?.topics?.map(t=>[t.id,t.annual]))
-  const rows=topics.map(t=>({...t,counts:totals.slice(0,windows.length).map(x=>x[t.id]??0),
-    annual:reuse?past.get(t.id)??years.map(()=>null):totals.slice(windows.length).map(x=>x[t.id]??0)}))
-  return {asOf,windows,years,topics:rows}
+  const rows=topics.map(t=>{
+    const bins=totals.slice(0,ranges.length).map(x=>x[t.id]??0)
+    const counts=windows.map((_,i)=>bins[3*i]+bins[3*i+1]+bins[3*i+2])
+    return {...t,counts,bins,
+      annual:reuse?past.get(t.id)??years.map(()=>null):totals.slice(ranges.length).map(x=>x[t.id]??0)}
+  })
+  return {asOf:edition,windows,years,topics:rows}
 }
 
 if(import.meta.main){

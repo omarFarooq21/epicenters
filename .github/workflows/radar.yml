@@ -20,19 +20,29 @@ jobs:
         with:
           node-version: '24'
           package-manager-cache: false
-      - name: Scan OpenAlex and publish a complete snapshot
+      - name: Validate Radar and load the previous edition
         shell: bash
         run: |
           set -euo pipefail
-          node --test tests/radar.test.mjs
+          node --test tests/radar*.test.mjs
           branch=$(git ls-remote --heads origin refs/heads/radar-data)
-          parent=()
           if [[ -n "$branch" ]]; then
             git fetch --depth=1 origin refs/heads/radar-data
             git show FETCH_HEAD:public/radar.bin >public/radar.bin
-            parent=(-p "$(git rev-parse FETCH_HEAD)")
+            echo "DATA_PARENT=$(git rev-parse FETCH_HEAD)" >> "$GITHUB_ENV"
           fi
-          node scripts/update-radar.mjs
+      - name: Collect public metadata
+        env:
+          OPENALEX_API_KEY: ${{ secrets.OPENALEX_API_KEY }}
+        run: node scripts/update-radar.mjs
+      - name: Publish completed edition
+        shell: bash
+        run: |
+          set -euo pipefail
+          parent=()
+          if [[ -n "${DATA_PARENT:-}" ]]; then
+            parent=(-p "$DATA_PARENT")
+          fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           export GIT_INDEX_FILE="$RUNNER_TEMP/radar-index"
