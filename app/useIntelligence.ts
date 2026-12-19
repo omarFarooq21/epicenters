@@ -21,13 +21,38 @@ function publisherLinks(data:Ranking):Source[]{
     orgs:[],context:'',discussion:'https://news.ycombinator.com/item?id='+p.id
   }))
 }
-export function savedArticles(){
+function savedArticles(){
   const rows:Source[]=[]
   try{
     const edition=readEdition(JSON.parse(localStorage.getItem(cacheKey)||'null'))
     rows.push(...edition.signals.flatMap(s=>s.items.filter(row=>row.kind==='Article')))
   }catch{}
   try{rows.push(...publisherLinks(JSON.parse(localStorage.getItem(publisherCache)||'null')))}catch{}
+  return rows
+}
+// A map search can be the first interaction on this device. Warm its reading
+// suggestions from the same public lists, without sending the search or category.
+export function useReadingLinks(active:boolean){
+  const [rows,setRows]=useState(savedArticles)
+  useEffect(()=>{
+    if(!active)return
+    const controller=new AbortController()
+    const signal=AbortSignal.any([controller.signal,AbortSignal.timeout(12000)])
+    async function add(path:string,ranking:boolean){
+      try{
+        const res=await fetch(path,{signal,credentials:'omit',referrerPolicy:'no-referrer'})
+        if(!res.ok)return
+        const data=await res.json()
+        if(signal.aborted)return
+        const fresh=ranking?publisherLinks(data):readEdition(data).signals.flatMap(s=>s.items.filter(row=>row.kind==='Article'))
+        setRows(previous=>[...previous,...fresh])
+        if(ranking)try{localStorage.setItem(publisherCache,JSON.stringify(data))}catch{}
+      }catch{}
+    }
+    if(!rows.some(row=>row.date))void add('./intelligence-seed.json',false)
+    if(!rows.some(row=>!row.date))void add(origin+'rising-data/public/publishers.json',true)
+    return ()=>controller.abort()
+  },[active])
   return rows
 }
 

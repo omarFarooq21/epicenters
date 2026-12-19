@@ -3,7 +3,7 @@ import React,{useEffect,useMemo,useRef,useState} from 'react'
 import {ArrowUpRight,Bookmark,Check,Globe2,MapPin,Pin,RefreshCw,Tag,TrendingUp,X} from 'lucide-react'
 import World from './World'
 import {useBlogInterests} from './useInterests'
-import {blogCache,publisherCache,savedArticles} from './useIntelligence'
+import {blogCache,publisherCache,useReadingLinks} from './useIntelligence'
 import {storagePrefix} from '../lib/browser'
 import {favorites,readingPicks} from '../lib/interests'
 import {useScope} from './Scope'
@@ -131,7 +131,7 @@ export default function Blogs({query,clearQuery}:{query:string,clearQuery:()=>vo
   const preferences=useBlogInterests()
   const {profile,matched}=preferences
   const topicsOfInterest=favorites(profile)
-  const [edition]=useState(savedArticles)
+  const edition=useReadingLinks(topicsOfInterest.length>0)
   const {hideArxiv}=useScope()
   const [topic,filter]=useState('')
   const [city,pick]=useState('')
