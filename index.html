@@ -3,10 +3,118 @@
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
 <link rel="canonical" href="https://preview.epicenterslabs.com/">
 <meta name="epicenters-static" content="true">
-<meta name="description" content="Explore scientific papers on a live map of institutional affiliations.">
-<style>html,body{background:#090b0e;color-scheme:dark}</style>
-<title>Epicenters | Research Terminal</title>
+<meta name="description" content="Explore a world map of scientific papers, compare publication trends and discover research blogs in the open-source Epicenters terminal.">
+<meta name="robots" content="index,follow,max-image-preview:large">
+<meta property="og:type" content="website"><meta property="og:url" content="https://preview.epicenterslabs.com/">
+<meta property="og:title" content="Epicenters | Open-source research map and publication trends"><meta property="og:description" content="Explore a world map of scientific papers, compare publication trends and discover research blogs in the open-source Epicenters terminal.">
+<meta name="twitter:card" content="summary">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"Epicenters","url":"https://preview.epicenterslabs.com/","description":"Explore a world map of scientific papers, compare publication trends and discover research blogs in the open-source Epicenters terminal.","applicationCategory":"EducationalApplication","operatingSystem":"Web","isAccessibleForFree":true}</script>
+<style>html,body{background:#090b0e;color-scheme:dark}#intro{max-width:680px;margin:10vh auto;padding:24px;color:#e3edf6;font:17px/1.6 system-ui}#intro a{color:#8fcbff}</style>
+<title>Epicenters | Open-source research map and publication trends</title>
 <link rel="preload" href="./world.bin" as="fetch" crossorigin>
 <link rel="preload" href="./opening.json" as="fetch" crossorigin>
 <link rel="icon" href="./favicon.svg"></head>
-<body><div id="root"></div><script type="module" src="./pages-entry.tsx"></script></body></html>
+<body><div id="root"><main id="intro"><h1>Open-source scientific research map</h1>
+<p>Explore DOI registrations by institution and city. Compare publication activity across fields in Breakout Radar or browse recent research blogs. The map uses institutional affiliations, so a point may represent only one of a paper’s authors.</p>
+<p><a href="https://github.com/omarFarooq21/epicenters">Source code</a> · <a href="https://epicenterslabs.com/topics/">Research field guides</a> · <a href="https://epicenterslabs.com/methods/#usage">Usage privacy</a></p>
+<noscript>Enable JavaScript to open the interactive map.</noscript></main></div>
+<script data-page="terminal">
+// Counts are aggregate. This client never persists a visitor ID or sends search text.
+(() => {
+  const site = location.origin
+  const base = document.currentScript?.dataset.page
+  if (!base || !['https://epicenterslabs.com','https://preview.epicenterslabs.com'].includes(site)) return
+  if (navigator.globalPrivacyControl || navigator.doNotTrack === '1' || window.doNotTrack === '1') return
+
+  function section() {
+    if (base !== 'terminal') return base
+    const name = location.hash.split(/[/?]/)[0]
+    if (name === '#blogs') return 'blogs'
+    if (name === '#intelligence') return 'intelligence'
+    if (name === '#radar') return 'trends'
+    return 'map'
+  }
+  function source() {
+    if (!document.referrer) return 'direct'
+    try {
+      const host = new URL(document.referrer).hostname
+      if (host === 'epicenterslabs.com' || host === 'preview.epicenterslabs.com') return 'internal'
+      if (/(^|\.)(google\.[a-z.]+|bing\.com|duckduckgo\.com|search\.yahoo\.com|ecosia\.org|search\.brave\.com)$/.test(host)) return 'search'
+    } catch {}
+    return 'referral'
+  }
+  let page = section(), started = false, running = false
+  let tick = 0, deadline = 0, pending = 0
+  function send(event) {
+    try {
+      void fetch('https://epicenters-traffic.gloriouskangaroo4.chatgpt.site/count', {
+        method:'POST', body:page+':'+event, mode:'cors', keepalive:true,
+        credentials:'omit', referrerPolicy:'no-referrer', redirect:'error'
+      }).catch(() => {})
+    } catch {}
+  }
+  function accrue(now) {
+    if (running) pending += Math.max(0, Math.min(now, deadline) - tick)
+    tick = now
+  }
+  function flush() {
+    accrue(performance.now())
+    while (pending >= 1000) {
+      const seconds = Math.min(60, Math.floor(pending / 1000))
+      pending -= seconds * 1000
+      send('time:'+seconds)
+    }
+  }
+  function pause() {
+    if (!running) return
+    flush()
+    running = false
+  }
+  function resume() {
+    if (document.visibilityState !== 'visible') return
+    const next = section()
+    if (page !== next) {
+      pause()
+      page = next
+      pending = 0
+      if (started) send('view:internal')
+    }
+    if (!started) {
+      started = true
+      send('view:'+source())
+    }
+    if (!running) {
+      running = true
+      tick = performance.now()
+      deadline = tick + 60000
+    }
+  }
+  function activity() {
+    if (!running) return
+    const now = performance.now()
+    accrue(now)
+    deadline = now + 60000
+  }
+  for (const event of ['pointerdown','pointermove','scroll','keydown','touchstart']) {
+    addEventListener(event, activity, {passive:true,capture:true})
+  }
+  document.addEventListener('visibilitychange', () => document.hidden ? pause() : resume())
+  addEventListener('pagehide', pause)
+  addEventListener('pageshow', resume)
+  if (base === 'terminal') addEventListener('hashchange', resume)
+  document.addEventListener('submit', event => {
+    if (running) send(event.target.id === 'check-paper' ? 'act:verify' : 'act:find')
+  }, true)
+  document.addEventListener('click', event => {
+    if (!running) return
+    const el = event.target.closest?.('button,a[href]')
+    if (!el) return
+    if (el.id === 'csv') send('act:csv')
+    else if (el.hasAttribute('data-save') && el.getAttribute('aria-pressed') === 'false') send('act:save')
+    else if (el.hasAttribute('data-calendar')) send('act:calendar')
+    else if (el.protocol === 'https:' && el.origin !== site && !el.hostname.endsWith('epicenterslabs.com')) send('act:source')
+  }, true)
+  setInterval(() => { if (running) flush() }, 30000)
+  resume()
+})()
+</script><script type="module" src="./pages-entry.tsx"></script></body></html>
