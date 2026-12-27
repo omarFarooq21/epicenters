@@ -26,6 +26,10 @@ The map, research feed, CSV and publication samples open with **Selected journal
 
 [Explore Radar](https://preview.epicenterslabs.com/#radar) to compare publication share across fields. Shortlist starts with sustained growth and includes the highest ranked 5% of eligible topics. Discovery covers 60% for broader searches. Both preserve all sustained signals. Select Sustained for the strict filter or All spikes to include single-period surges. The global list is formed before search and field filters. [Methods and measured tradeoffs](MOMENTUM.md) explain the replay.
 
+### Cite or reuse a field report
+
+The [Epicenters Labs research trends directory](https://epicenterslabs.com/radar/#fields) groups 4,516 OpenAlex topics into 26 fields. Open a report such as [computer science](https://epicenterslabs.com/radar/computer-science/) or [energy](https://epicenterslabs.com/radar/energy/) to download 12 consecutive 90-day publication counts per topic. Use the topic permalink, snapshot date and period dates when citing results. The live radar can be newer than these reports.
+
 GitHub Actions refreshes Radar at 08:41 UTC and Intelligence at 04:17 UTC. Set the repository Actions secret `OPENALEX_API_KEY` for authenticated collection. Only the collection steps receive it. The terminal and MCP read public snapshots without credentials. Radar collects 36 complete 30-day windows, then sums adjacent triples into 12 quarters. Keep the 14-day indexing gap when comparing editions.
 
 The institutional breakdown and emerging phrases use up to 100 papers per window. Counts in the trend chart cover the full OpenAlex query. A daily snapshot on the `radar-data` branch contains precomputed samples for the highest ranked topics. Other samples load on demand. The interface displays the edition date when using the bundled copy. All three scheduled workflows require a public repository and use standard Ubuntu runners.
